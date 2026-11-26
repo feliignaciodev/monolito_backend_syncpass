@@ -23,7 +23,7 @@ Perfiles: **Estudiante**, **Docente**, **Voluntario**, **Administrador** (opcion
 ## 2. Stack
 
 - **Backend:** Spring Boot 4.1.1, Java 21, Maven.
-- **BBDD:** PostgreSQL (Supabase, Session Pooler) + Flyway (3 migraciones: V1 roles/usuarios, V2 dominio, V3 notificaciones).
+- **BBDD:** PostgreSQL (Supabase, Session Pooler) + Flyway (4 migraciones: V1 roles/usuarios, V2 dominio, V3 notificaciones, V4 historial de notificaciones).
 - **Auth:** AWS Cognito (Resource Server, JWT, grupos → roles).
 - **Despliegue:** AWS EC2 (scripts en `deploy/`), nginx como reverse proxy, Parameter Store para secretos.
 - **Push:** Firebase Cloud Messaging (parcial) + ntfy (SSE).
@@ -65,7 +65,7 @@ Perfiles: **Estudiante**, **Docente**, **Voluntario**, **Administrador** (opcion
 2. **Commit/push del trabajo pendiente** — hay 11 archivos modificados + 21 untracked (cursos, FCM, V3, tests). Si se despliega desde Git sin commitear, no se reproducen. *(Ya se hizo commit en la iteración anterior.)*
 
 ### 🟡 Media prioridad
-3. **Notificaciones completas** — historial devuelve `[]`, recordatorios pueden duplicarse, FCM sin credenciales provisionadas, envío a todos los dispositivos activos (no por participante).
+3. **Notificaciones** - ✅ historial persiste y devuelve registros reales. Scheduler corregido (dedup por evento+tipo, ventanas no solapadas). FCM soporta credenciales via env var. Sin credenciales, log warning + retorna false.
 4. **Refresh de token** — no hay endpoint `/api/auth/refresh`; `TokenAuthenticator` (móvil) borra tokens ante 401.
 5. **Roles literales `ESTUDIANTE`/`DOCENTE`** — si el docente exige los nombres exactos, hay que agregarlos en Cognito + Flyway + seguridad (cambio amplio).
 6. **Datos semilla** — `SYNCPASS_DATOS_SEMILLA=true` por defecto; desactivar en producción.
@@ -143,7 +143,7 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 ### Reportes (coordinador/admin)
 - `GET /api/eventos/{id}/metricas`, `GET /api/reportes/resumen`, `GET /api/reportes/asistencias.csv`.
 
-### Notificaciones (parcial)
+### Notificaciones (historial implementado, FCM pendiente de credenciales)
 - `POST /api/notifications/token`, `POST /api/notifications/manual`, `GET /api/notifications/historial` (devuelve `[]`).
 
 ### Health
@@ -168,7 +168,8 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 
 - `V1__create_roles_and_users.sql` — roles y usuarios.
 - `V2__dominio_syncpass.sql` — dominio completo (proyecto, evento, participante, inscripción, asistencia, encuesta).
-- `V3__add_push_notifications.sql` — dispositivos push (notificaciones).
+- `V3__add_push_notifications.sql` - dispositivos push (notificaciones).
+- `V4__notificacion_historial.sql` - historial de notificaciones enviadas.
 
 > **Importante:** no editar V1/V2/V3 si ya se aplicaron en producción. Usar V4+ para cambios nuevos. El rollback del JAR no revierte Flyway.
 
