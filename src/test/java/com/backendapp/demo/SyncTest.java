@@ -81,9 +81,12 @@ class SyncTest extends PruebaBase {
 
 	@Test
 	void distanciaInfinitaSeRechazaYLasPequenasNoSaleEnNotacionCientifica() throws Exception {
+		// La distancia la recalcula el servidor: "a-cercana" va a 1e-9 grados del recinto del evento 4
+		// (-33.5610, -70.5850), unos 0,000111 m
 		String lote = lote(
 				asistencia("a-infinita", 4, "P-0012", 1_760_539_000_000L, "VALIDO").replace("18.4", "1e400"),
-				asistencia("a-cercana", 4, "P-0013", 1_760_539_000_000L, "VALIDO").replace("18.4", "0.0001"));
+				asistencia("a-cercana", 4, "P-0013", 1_760_539_000_000L, "VALIDO")
+						.replace("-33.5226", "-33.561000001").replace("-70.5984", "-70.5850"));
 
 		subirAsistencias(lote)
 				.andExpect(jsonPath("$.aceptados", contains("a-cercana")))
@@ -93,7 +96,42 @@ class SyncTest extends PruebaBase {
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
 		String fila = csv.lines().filter(l -> l.startsWith("a-cercana,")).findFirst().orElseThrow();
-		assertThat(fila).contains(",0.00010,").doesNotContain("E-");
+		assertThat(fila).contains(",0.000111").doesNotContain("E-");
+	}
+
+	@Test
+	void elServidorRecalculaDistanciaYEstadoConLasCoordenadas() throws Exception {
+		// Las coordenadas del helper quedan a ~20 m del recinto del evento 1 y a ~4,4 km del evento 4
+		// (radio 300 m); el estado y la distancia que informa el telefono se ignoran
+		subirAsistencias(lote(
+				asistencia("a-geo-dentro", 1, "P-0020", 1_760_539_000_000L, "FUERA_DE_RADIO"),
+				asistencia("a-geo-fuera", 4, "P-0021", 1_760_539_000_000L, "VALIDO"),
+				asistencia("a-geo-sin", 1, "P-0022", 1_760_539_000_000L, "VALIDO")
+						.replace("\"latitud\":-33.5226,\"longitud\":-70.5984,", "")))
+				.andExpect(jsonPath("$.aceptados", contains("a-geo-dentro", "a-geo-fuera", "a-geo-sin")));
+
+		String csv = mockMvc.perform(get("/api/reportes/asistencias.csv").with(token("sub-coord", "COORDINADOR")))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		String[] dentro = filaCsv(csv, "a-geo-dentro");
+		String[] fuera = filaCsv(csv, "a-geo-fuera");
+		String[] sin = filaCsv(csv, "a-geo-sin");
+
+		assertThat(dentro[10]).isEqualTo("VALIDO");
+		assertThat(Double.parseDouble(dentro[9])).isBetween(15d, 30d);
+		assertThat(fuera[10]).isEqualTo("FUERA_DE_RADIO");
+		assertThat(Double.parseDouble(fuera[9])).isBetween(4000d, 5000d);
+		assertThat(sin[10]).isEqualTo("SIN_UBICACION");
+		assertThat(sin[7]).isEmpty();
+		assertThat(sin[9]).isEmpty();
+	}
+
+	@Test
+	void latitudSinLongitudSeRechaza() throws Exception {
+		subirAsistencias(lote(asistencia("a-geo-media", 1, "P-0023", 1_760_539_000_000L, "VALIDO")
+				.replace("\"longitud\":-70.5984,", "")))
+				.andExpect(jsonPath("$.aceptados", empty()))
+				.andExpect(jsonPath("$.rechazados[0].motivo").value("La latitud y la longitud deben enviarse juntas"));
 	}
 
 	@Test
@@ -151,6 +189,12 @@ class SyncTest extends PruebaBase {
 		return mockMvc.perform(post("/api/sync/asistencias").with(token("sub-v", VOLUNTARIO))
 				.contentType(MediaType.APPLICATION_JSON).content(cuerpo))
 				.andExpect(status().isOk());
+	}
+
+	/** Celdas de la fila del CSV de asistencias cuyo uuid es el indicado (sin comas dentro de las celdas). */
+	private static String[] filaCsv(String csv, String uuid) {
+		String fila = csv.lines().filter(l -> l.startsWith(uuid + ",")).findFirst().orElseThrow();
+		return fila.split(",", -1);
 	}
 
 	private static String lote(String... registros) {

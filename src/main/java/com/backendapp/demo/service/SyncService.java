@@ -15,6 +15,7 @@ import com.backendapp.demo.domain.Asistencia;
 import com.backendapp.demo.domain.Encuesta;
 import com.backendapp.demo.domain.EstadoValidacion;
 import com.backendapp.demo.domain.Evento;
+import com.backendapp.demo.domain.Geolocalizacion;
 import com.backendapp.demo.domain.Participante;
 import com.backendapp.demo.domain.TipoParticipante;
 import com.backendapp.demo.dto.AsistenciaDto;
@@ -123,13 +124,25 @@ public class SyncService {
             }
             TipoParticipante tipo = tipoInformado != null ? tipoInformado : participante.getTipo();
 
+            // 5) Ubicacion: el servidor recalcula distancia y estado contra el recinto del evento;
+            //    sin coordenadas la marca queda SIN_UBICACION (lo informado por el telefono no se usa)
+            Double distancia = null;
+            if (dto.latitud() != null && dto.longitud() != null) {
+                Evento ev = evento.get();
+                distancia = Geolocalizacion.distanciaMetros(dto.latitud(), dto.longitud(), ev.getLatitud(),
+                        ev.getLongitud());
+                estadoValidacion = Geolocalizacion.estado(distancia, ev.getRadioMetros());
+            } else {
+                estadoValidacion = EstadoValidacion.SIN_UBICACION;
+            }
+
             Asistencia nueva = new Asistencia(uuid, evento.get(), participante, tipo, dto.timestamp(),
-                    dto.latitud(), dto.longitud(), dto.distanciaMetros(), estadoValidacion,
+                    dto.latitud(), dto.longitud(), distancia, estadoValidacion,
                     Boolean.TRUE.equals(dto.inscritoEnSitio()),
                     dto.registradoPor() != null ? dto.registradoPor() : usuarioAutenticadoId,
                     limpiar(dto.dispositivoId()), ahora);
 
-            // 5) Misma persona en el mismo evento con otro uuid: duplicado; se conserva la marca mas temprana
+            // 6) Misma persona en el mismo evento con otro uuid: duplicado; se conserva la marca mas temprana
             Optional<Asistencia> previa = asistenciaRepository
                     .findByEvento_IdAndParticipante_Id(evento.get().getId(), participanteId);
             if (previa.isPresent()) {
@@ -173,6 +186,9 @@ public class SyncService {
         }
         if (dto.longitud() != null && (dto.longitud() < -180 || dto.longitud() > 180)) {
             return "La longitud debe estar entre -180 y 180";
+        }
+        if ((dto.latitud() == null) != (dto.longitud() == null)) {
+            return "La latitud y la longitud deben enviarse juntas";
         }
         if (dto.distanciaMetros() != null && dto.distanciaMetros() < 0) {
             return "La distanciaMetros no puede ser negativa";

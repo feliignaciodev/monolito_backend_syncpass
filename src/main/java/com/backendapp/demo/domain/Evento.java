@@ -69,4 +69,18 @@ public class Evento {
         this.longitud = longitud;
         this.radioMetros = radioMetros;
     }
+
+    /** Reemplaza los datos editables (el curso al que pertenece no cambia). */
+    public void actualizar(String nombre, long fechaHora, int cuposMaximos, int quorumMinimo,
+            String recinto, String direccion, double latitud, double longitud, int radioMetros) {
+        this.nombre = nombre;
+        this.fechaHora = fechaHora;
+        this.cuposMaximos = cuposMaximos;
+        this.quorumMinimo = quorumMinimo;
+        this.recinto = recinto;
+        this.direccion = direccion;
+        this.latitud = latitud;
+        this.longitud = longitud;
+        this.radioMetros = radioMetros;
+    }
 }
