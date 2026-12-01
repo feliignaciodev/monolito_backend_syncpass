@@ -156,10 +156,10 @@
 
 ### CU-10 — Cursos / proyectos (RF-12)
 - **Flujo:** `GET /api/cursos` y `GET /{id}` para cualquier autenticado; crear/editar/desactivar solo
-  ADMINISTRADOR. Desactivar cambia el estado a `FINALIZADO`, por lo que el curso deja de aparecer en
+  ADMINISTRADOR o COORDINADOR. Desactivar cambia el estado a `FINALIZADO`, por lo que el curso deja de aparecer en
   `GET /api/sync/catalogo` y en reportes.
 - **Alternos:** fecha de término anterior a la de inicio → 400 con mensaje (al crear y al editar); un
-  usuario sin rol ADMINISTRADOR que intenta escribir → 403 "se requiere rol ADMINISTRADOR".
+  usuario sin rol ADMINISTRADOR ni COORDINADOR que intenta escribir → 403 "se requiere rol COORDINADOR".
   `GET /api/cursos/recientes?limite=3` es público (inicio de la web).
 
 ### CU-11 — Notificaciones (RF-14 a RF-16, **parcial / backlog**)

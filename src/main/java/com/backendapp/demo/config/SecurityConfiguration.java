@@ -150,9 +150,10 @@ public class SecurityConfiguration {
 	private static AccessDeniedHandler accesoDenegado() {
 		return (request, response, exception) -> {
 			String uri = request.getRequestURI();
-			// Usuarios, cursos y notificaciones solo los gestiona ADMINISTRADOR; metricas y reportes, COORDINADOR o mas
-			String rol = uri.startsWith("/api/usuarios") || uri.startsWith("/api/cursos")
-					|| uri.startsWith("/api/notifications") ? Rol.ADMINISTRADOR : Rol.COORDINADOR;
+			// Usuarios y notificaciones solo los gestiona ADMINISTRADOR; cursos y sus eventos, metricas y
+			// reportes, COORDINADOR o mas
+			String rol = uri.startsWith("/api/usuarios") || uri.startsWith("/api/notifications")
+					? Rol.ADMINISTRADOR : Rol.COORDINADOR;
 			escribirError(response, HttpStatus.FORBIDDEN, "Acceso restringido: se requiere rol " + rol);
 		};
 	}

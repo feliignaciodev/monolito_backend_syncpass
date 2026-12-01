@@ -133,7 +133,7 @@ class CursoTest extends PruebaBase {
                         .contentType(JSON)
                         .content(body))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error").value("Acceso restringido: se requiere rol ADMINISTRADOR"));
+                .andExpect(jsonPath("$.error").value("Acceso restringido: se requiere rol COORDINADOR"));
     }
 
     @Test
@@ -216,7 +216,7 @@ class CursoTest extends PruebaBase {
                         .contentType(JSON)
                         .content(body))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error").value("Acceso restringido: se requiere rol ADMINISTRADOR"));
+                .andExpect(jsonPath("$.error").value("Acceso restringido: se requiere rol COORDINADOR"));
     }
 
     @Test

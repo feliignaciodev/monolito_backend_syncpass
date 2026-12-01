@@ -76,7 +76,8 @@ class EventoCursoTest extends PruebaBase {
     void voluntarioNoPuedeCrearNiEditarEventos() throws Exception {
         mockMvc.perform(post("/api/cursos/1/eventos").with(token("sub-v", "VOLUNTARIO"))
                         .contentType(JSON).content(evento("x", 10, 1, -33.5, -70.6, 100)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Acceso restringido: se requiere rol COORDINADOR"));
         mockMvc.perform(put("/api/cursos/1/eventos/1").with(token("sub-v", "VOLUNTARIO"))
                         .contentType(JSON).content(evento("x", 10, 1, -33.5, -70.6, 100)))
                 .andExpect(status().isForbidden());
