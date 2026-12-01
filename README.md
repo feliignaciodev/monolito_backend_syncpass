@@ -49,11 +49,15 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 | GET | `/api/sync/catalogo` | autenticado |
 | POST | `/api/sync/asistencias`, `/api/sync/encuestas` | autenticado (lotes de max. 500) |
 | GET | `/api/cursos`, `/api/cursos/{id}`, `/api/cursos/recientes` | autenticado (recientes es público) |
-| POST/PUT/PATCH | `/api/cursos`, `/api/cursos/{id}`, `/api/cursos/{id}/desactivar` | ADMINISTRADOR |
+| POST/PUT/PATCH | `/api/cursos`, `/api/cursos/{id}`, `/api/cursos/{id}/desactivar` | ADMINISTRADOR, COORDINADOR |
+| GET | `/api/cursos/{cursoId}/eventos` (sesiones del curso con `latitud`, `longitud`, `radioMetros`) | autenticado |
+| POST/PUT | `/api/cursos/{cursoId}/eventos`, `/api/cursos/{cursoId}/eventos/{eventoId}` (nombre, `fechaHora` en ms epoch, cupos, quórum, recinto, dirección, latitud, longitud, radio 10..5000 m) | ADMINISTRADOR, COORDINADOR |
 | GET/POST/PATCH | `/api/usuarios`, `GET /api/usuarios/{id}`, `PATCH /api/usuarios/{id}/activo` | ADMINISTRADOR |
 | GET | `/api/eventos/{id}/metricas` | COORDINADOR, ADMINISTRADOR |
 | GET | `/api/reportes/resumen`, `/api/reportes/asistencias.csv` | COORDINADOR, ADMINISTRADOR |
 | POST/GET | `/api/notifications/token`, `/api/notifications/manual`, `/api/notifications/historial` | autenticado / ADMINISTRADOR |
+
+**Geolocalización de la asistencia.** Cada evento guarda la ubicación de su recinto (latitud, longitud y radio), que se define desde la web. La app móvil envía en cada marca las coordenadas del GPS, y el servidor recalcula la distancia (Haversine) y el `estadoValidacion` contra el evento: `VALIDO` dentro del radio, `FUERA_DE_RADIO` fuera de él y `SIN_UBICACION` sin coordenadas. Lo que calculó el teléfono no se usa. Latitud y longitud deben enviarse juntas.
 
 **Auto-registro (web SyncPass).** `POST /api/auth/registro` hace `SignUp` en Cognito, agrega el usuario al grupo `BENEFICIARIO` y guarda el perfil local; el rol nunca viene del cliente. Si falla la asignación del grupo o el guardado en la base, la cuenta se elimina de Cognito. La cuenta queda sin confirmar hasta que el usuario envía el código que le llega al email. Requiere un User Pool que use el **email como nombre de usuario**, con el auto-registro habilitado y los 4 grupos creados.
 
