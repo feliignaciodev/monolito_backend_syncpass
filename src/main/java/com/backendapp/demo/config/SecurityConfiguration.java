@@ -113,7 +113,8 @@ public class SecurityConfiguration {
 
 	@Bean
 	JwtDecoder jwtDecoder(CognitoProperties cognitoProperties,
-			org.springframework.core.env.Environment environment) {
+			org.springframework.core.env.Environment environment,
+			com.backendapp.demo.service.VerificacionTokenService verificacionTokenService) {
 		String issuer = environment.getRequiredProperty("spring.security.oauth2.resourceserver.jwt.issuer-uri");
 		// Sin esto la API arranca igual, pero rechaza todo token como "expirado" y el login responde 502
 		if (!StringUtils.hasText(cognitoProperties.clientId()) || !StringUtils.hasText(cognitoProperties.userPoolId())) {
@@ -131,8 +132,11 @@ public class SecurityConfiguration {
 		OAuth2TokenValidator<Jwt> accessTokenValidator = new JwtClaimValidator<>("token_use", "access"::equals);
 		OAuth2TokenValidator<Jwt> clientIdValidator = new JwtClaimValidator<>("client_id",
 				cognitoProperties.clientId()::equals);
-		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-				issuerAndTimestampValidator, accessTokenValidator, clientIdValidator));
+		// 1) Validacion local (la firma ya la verifico el decoder con las claves JWKS de Cognito)
+		OAuth2TokenValidator<Jwt> validacionLocal = new DelegatingOAuth2TokenValidator<>(
+				issuerAndTimestampValidator, accessTokenValidator, clientIdValidator);
+		// 2) Si pasa, se pregunta a Cognito si el token sigue vigente (GetUser)
+		decoder.setJwtValidator(new ValidadorTokenCognito(validacionLocal, verificacionTokenService));
 		return decoder;
 	}
 

@@ -30,6 +30,8 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.AuthFlowTyp
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CodeMismatchException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ConfirmSignUpRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ExpiredCodeException;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.GetUserRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.GlobalSignOutRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.InitiateAuthRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.InitiateAuthResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.InvalidParameterException;
@@ -116,6 +118,35 @@ public class CognitoService {
                     tokenUsername != null ? tokenUsername : username, groups);
         } catch (ParseException e) {
             throw new IllegalStateException("No se pudo decodificar el token de Cognito", e);
+        }
+    }
+
+    /**
+     * Pregunta a Cognito si el access token sigue vigente ({@code GetUser}). Cognito responde
+     * NotAuthorized si el token fue revocado (cierre de sesion global), expiro o el usuario esta
+     * desactivado. Si Cognito no responde, la excepcion se propaga: quien llama decide rechazar.
+     */
+    public boolean tokenVigente(String accessToken) {
+        try {
+            cognito.getUser(GetUserRequest.builder().accessToken(accessToken).build());
+            return true;
+        } catch (NotAuthorizedException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Cierra la sesion en Cognito ({@code GlobalSignOut}): revoca todos los tokens del usuario.
+     * Un token ya revocado se considera sesion cerrada.
+     */
+    public void cerrarSesionGlobal(String accessToken) {
+        try {
+            cognito.globalSignOut(GlobalSignOutRequest.builder().accessToken(accessToken).build());
+        } catch (NotAuthorizedException e) {
+            log.debug("Cierre de sesion con un token ya invalido: {}", e.getMessage());
+        } catch (SdkException e) {
+            log.warn("Cognito no respondio al cerrar sesion: {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No se pudo cerrar la sesión en Cognito");
         }
     }
 

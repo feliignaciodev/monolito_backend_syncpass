@@ -109,4 +109,27 @@ class AuthTest extends PruebaBase {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error").value("JSON mal formado o con tipos de datos inválidos"));
 	}
+
+	@Test
+	void logoutRevocaElTokenEnCognito() throws Exception {
+		mockMvc.perform(post("/api/auth/logout").with(token("sub-logout", "VOLUNTARIO")))
+				.andExpect(status().isNoContent());
+		verify(cognitoService).cerrarSesionGlobal(anyString());
+	}
+
+	@Test
+	void logoutSinTokenResponde401() throws Exception {
+		mockMvc.perform(post("/api/auth/logout"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error").value("Falta el token de autenticación (Authorization: Bearer <token>)"));
+	}
+
+	@Test
+	void logoutConCognitoCaidoResponde502() throws Exception {
+		org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No se pudo cerrar la sesión en Cognito"))
+				.when(cognitoService).cerrarSesionGlobal(anyString());
+		mockMvc.perform(post("/api/auth/logout").with(token("sub-logout-2", "VOLUNTARIO")))
+				.andExpect(status().isBadGateway())
+				.andExpect(jsonPath("$.error").value("No se pudo cerrar la sesión en Cognito"));
+	}
 }
