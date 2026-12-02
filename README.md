@@ -14,28 +14,30 @@ Backend monolítico modular para SyncPass: la app Android que reemplaza las plan
 | Componente | Tecnología / estado |
 |---|---|
 | Backend | Java 21, Spring Boot 4.1.1, Maven |
-| API | REST bajo `/api`, **mismo contrato que la app Android** (repo `syncpass-movil`; 24 endpoints, ver `docs/ALCANCE.md` §3) |
+| API | REST bajo `/api`, **mismo contrato que la app Android** (repo `syncpass-movil`; 29 endpoints, ver `docs/ALCANCE.md` §3) |
 | Identidad | Amazon Cognito User Pool (usuarios, contraseñas y grupos = roles) |
 | Persistencia | PostgreSQL de Supabase mediante JDBC/JPA (Session Pooler, región us-east-2) |
-| Migraciones | Flyway (V1 usuarios/roles, V2 dominio, V3 notificaciones); Hibernate `ddl-auto=validate` |
+| Migraciones | Flyway (V1 usuarios/roles, V2 dominio, V3 dispositivos push, V4 historial de notificaciones); Hibernate `ddl-auto=validate` |
 | Aplicación móvil | Kotlin + Compose en `syncpass-movil` (estructura core/ + feature/ con Hilt); solo cambia la URL base |
 | Frontend web | React + TypeScript + Vite en `fullstack2-proyecto-kt`, desplegado en Vercel |
-| Despliegue | EC2 (Ubuntu 26.04) + nginx + HTTPS (Certbot); scripts en `deploy/`; **sin API Gateway desplegado** (nginx hace de proxy inverso) |
+| Despliegue | EC2 (Ubuntu 26.04 según la verificación del 20-11-2026; los scripts de `deploy/server/` están escritos para Amazon Linux 2023) + nginx + HTTPS (Certbot); **sin API Gateway desplegado** (nginx hace de proxy inverso) |
 
 Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los datos propios del sistema. El `sub` de Cognito vincula ambos. La API no almacena contraseñas.
 
 ### Existe en el código
 
-- Validación JWT de firma, emisor, expiración, `token_use=access` y `client_id`; grupos `cognito:groups` → `ROLE_<GRUPO>`.
+- Validación JWT de firma, emisor, expiración, `token_use=access` y `client_id`; luego se pregunta a Cognito (`GetUser`) si el token sigue vigente, con caché de 60 s por defecto y rechazo si Cognito no responde. Grupos `cognito:groups` → `ROLE_<GRUPO>`.
 - `POST /api/auth/login` con `{username, password}` → `{token, usuario:{id, username, nombre, rol}}` (token = access token de Cognito).
+- `POST /api/auth/logout` (autenticado) → `GlobalSignOut` en Cognito, 204; el token deja de servir desde la petición siguiente.
 - Dominio completo: proyectos, eventos, participantes, inscripciones, asistencias y encuestas.
-- Sincronización offline: catálogo y subida por lotes idempotente (uuid, marca más temprana, inscritos en sitio `W-...`).
+- Eventos (sesiones) de cada curso con la ubicación del recinto (latitud, longitud y radio), que crean y editan ADMINISTRADOR y COORDINADOR.
+- Sincronización offline: catálogo y subida por lotes idempotente (uuid, marca más temprana, inscritos en sitio `W-...`), con distancia y estado de ubicación recalculados en el servidor.
 - Métricas por evento, resumen por proyecto y CSV para coordinador/administrador.
 - Gestión de usuarios (Cognito + perfil local) solo para administrador, con compensación si falla la base.
-- Errores siempre `{"error": "mensaje"}` (400/401/403/404/409/502).
+- Errores siempre `{"error": "mensaje"}` (400/401/403/404/405/409/415/429/500/502/503 según el caso).
 - Datos semilla 100 % ficticios (3 proyectos, 6 eventos, 42 participantes) si la base no tiene proyectos.
-- **69 pruebas automáticas** (H2 + Cognito simulado; no prueban conectividad cloud).
-- **Cobertura JaCoCo 72,6 %** de líneas (mínimo exigido 30 %): `target/site/jacoco/index.html`.
+- **99 pruebas automáticas** en 12 clases (H2 + Cognito simulado; no prueban conectividad cloud).
+- **Cobertura JaCoCo 72,8 %** de líneas (1038/1425) y 59,0 % de ramas; `mvn verify` exige al menos 50 % de líneas: `target/site/jacoco/index.html`.
 - Notificaciones push: **historial persistido** (`notificacion_historial` + V4). `NotificationController.historial()` devuelve registros reales. Scheduler corregido (dedup por evento+tipo, ventanas no solapadas). FCM sin credenciales de producción (log warning + retorna false). Envío manual a roles o a todos.
 
 ### Endpoints
@@ -45,6 +47,7 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 | GET | `/api/health`, `/actuator/health` | público |
 | POST | `/api/auth/login` | público |
 | POST | `/api/auth/registro` (`{nombre, email, telefono, password}` → 201; `telefono` en formato E.164, ej. `+56912345678`), `/api/auth/registro/confirmar` (`{email, codigo}` → 204), `/api/auth/registro/reenviar-codigo` (`{email}` → 204) | público |
+| POST | `/api/auth/logout` (→ 204; 502 si Cognito no responde) | autenticado |
 | GET | `/api/me` | autenticado |
 | GET | `/api/sync/catalogo` | autenticado |
 | POST | `/api/sync/asistencias`, `/api/sync/encuestas` | autenticado (lotes de max. 500) |
@@ -57,7 +60,9 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 | GET | `/api/reportes/resumen`, `/api/reportes/asistencias.csv` | COORDINADOR, ADMINISTRADOR |
 | POST/GET | `/api/notifications/token`, `/api/notifications/manual`, `/api/notifications/historial` | autenticado / ADMINISTRADOR |
 
-**Geolocalización de la asistencia.** Cada evento guarda la ubicación de su recinto (latitud, longitud y radio), que se define desde la web. La app móvil envía en cada marca las coordenadas del GPS, y el servidor recalcula la distancia (Haversine) y el `estadoValidacion` contra el evento: `VALIDO` dentro del radio, `FUERA_DE_RADIO` fuera de él y `SIN_UBICACION` sin coordenadas. Lo que calculó el teléfono no se usa. Latitud y longitud deben enviarse juntas.
+**Geolocalización de la asistencia.** Cada evento guarda la ubicación de su recinto (latitud, longitud y radio de 10 a 5000 m), que se define desde el panel web sobre un mapa de OpenStreetMap. La app móvil envía en cada marca las coordenadas del GPS (`LocationManagerCompat`), y el servidor recalcula la distancia (Haversine, `Geolocalizacion`) y el `estadoValidacion` contra el evento: `VALIDO` dentro del radio, `FUERA_DE_RADIO` fuera de él y `SIN_UBICACION` sin coordenadas. La distancia y el estado que calculó el teléfono no se guardan (el JSON igual debe traer un `estadoValidacion` válido). Latitud y longitud deben enviarse juntas; si llega solo una, la marca se rechaza.
+
+**Cierre de sesión y tokens revocados.** `POST /api/auth/logout` revoca en Cognito todos los tokens del usuario (`GlobalSignOut`). Como cada token se confirma con `GetUser`, un token revocado o de un usuario desactivado responde 401. La app Android llama a este endpoint al cerrar sesión; la web cierra con `signOut({ global: true })` de Amplify, que también hace `GlobalSignOut`.
 
 **Auto-registro (web SyncPass).** `POST /api/auth/registro` hace `SignUp` en Cognito, agrega el usuario al grupo `BENEFICIARIO` y guarda el perfil local; el rol nunca viene del cliente. Si falla la asignación del grupo o el guardado en la base, la cuenta se elimina de Cognito. La cuenta queda sin confirmar hasta que el usuario envía el código que le llega al email. Requiere un User Pool que use el **email como nombre de usuario**, con el auto-registro habilitado y los 4 grupos creados.
 
@@ -65,9 +70,9 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 
 | Categoría | Estado |
 |---|---|
-| **Código** | API REST, seguridad JWT/RBAC, sync offline idempotente, reportes, usuarios y cursos implementados. Ver `docs/ARQUITECTURA.md` y `docs/ALCANCE.md`. |
-| **Tests H2** | `.\mvnw.cmd verify` → **69 pruebas, 0 fallos**, BUILD SUCCESS; JaCoCo **72,6 %** de líneas. Usan H2 + Cognito simulado: **no** prueban conectividad cloud. |
-| **Nube (verificada)** | ✅ Supabase (conexión OK, Flyway V1/V2/V3 aplicadas). ✅ EC2 (Spring Boot corriendo, Java 21, Ubuntu 26.04). ✅ Nginx + HTTPS (Certbot). ✅ Cognito (login real exitoso). ✅ Sync E2E (catálogo + asistencia + idempotencia). ✅ CORS (Vercel origin permitido). |
+| **Código** | API REST, seguridad JWT/RBAC con verificación del token en Cognito, logout, sync offline idempotente con validación de ubicación en el servidor, reportes, usuarios, cursos y sus eventos implementados. Ver `docs/ARQUITECTURA.md` y `docs/ALCANCE.md`. |
+| **Tests H2** | `.\mvnw.cmd verify` (02-12-2026) → **99 pruebas, 0 fallos**, BUILD SUCCESS; JaCoCo **72,8 %** de líneas. Usan H2 + Cognito simulado: **no** prueban conectividad cloud. |
+| **Nube (verificada)** | ✅ Supabase (conexión OK, Flyway V1/V2/V3 aplicadas). ✅ EC2 (Spring Boot corriendo, Java 21, Ubuntu 26.04). ✅ Nginx + HTTPS (Certbot). ✅ Cognito (login real exitoso). ✅ Sync E2E (catálogo + asistencia + idempotencia). ✅ CORS (Vercel origin permitido). Lo agregado después del 20-11 (V4, eventos con ubicación, `GetUser`, logout) **no se ha verificado en la nube**. |
 | **Desplegado** | ✅ EC2 activo. Front en Vercel (`https://fullstack2-proyecto-kt.vercel.app`). API en `https://syncpass.duckdns.org`. **No hay API Gateway desplegado**; nginx actúa como proxy inverso. |
 | **E2E Android** | ✅ Login real probado (BENEFICIARIO y COORDINADOR). Sync E2E probado (catálogo + asistencia + idempotencia). |
 
@@ -81,8 +86,8 @@ Leyenda: `[x] ✅` terminado o comprobado; `[ ] ⏳` pendiente; `🟡` código l
 
 - [x] ✅ **DB-01 — Crear Supabase de desarrollo.** Proyecto creado en Ohio (us-east-2).
 - [x] ✅ **DB-02 — Conectar Spring a Supabase.** Conexión JDBC verificada (Session Pooler, PostgreSQL 17.11).
-- [x] ✅ **DB-03 — Crear migraciones.** V1 (`rol`, `usuario`, 4 roles), V2 (`username` + dominio), V3 (notificaciones).
-- [x] ✅ **DB-04 — Aplicar V1, V2 y V3 en Supabase.** Flyway confirmó las 3 migraciones aplicadas.
+- [x] ✅ **DB-03 — Crear migraciones.** V1 (`rol`, `usuario`, 4 roles), V2 (`username` + dominio), V3 (dispositivos push), V4 (historial de notificaciones).
+- [x] ✅ **DB-04 — Aplicar V1, V2 y V3 en Supabase.** Flyway confirmó las 3 migraciones aplicadas. V4 se agregó después; su aplicación en Supabase no está verificada.
 - [x] ✅ **DB-05 — Validar el esquema remoto.** Hibernate valida las entidades y la aplicación arranca contra Supabase.
 - [x] ✅ **DB-06 — Proteger credenciales.** Contraseña solo en Parameter Store de AWS; `.env` en `.gitignore`.
 
@@ -100,7 +105,7 @@ Leyenda: `[x] ✅` terminado o comprobado; `[ ] ⏳` pendiente; `🟡` código l
 - [x] ✅ **API-01 — Contrato funcional.** Contrato de la app Android documentado en `docs/ALCANCE.md` §3 (repo móvil `syncpass-movil`).
 - [x] ✅ **API-02 — Proyectos y eventos.** Migración, modelo, repositorios, servicios, controllers, DTOs y pruebas.
 - [x] ✅ **API-03 — Participantes, asistencias, encuestas y reportes.** Mismo flujo y restricciones por rol.
-- [x] ✅ **API-04 — Integración y regresión.** 69 pruebas + conexión real a Supabase + login real con Cognito. ✅
+- [x] ✅ **API-04 — Integración y regresión.** Pruebas automáticas (hoy 99) + conexión real a Supabase + login real con Cognito (20-11-2026). ✅
 - [ ] ⏳ **API-05 — Documentar contrato.** El contrato existe en Markdown; queda opcional publicar OpenAPI/Swagger.
 
 ### Fase 4 — Aplicación móvil
@@ -142,9 +147,11 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\mvnw.cmd clean package
 ```
 
+Opcional: la propiedad `syncpass.seguridad.cache-validacion-cognito-segundos` (no está en `application.properties`; 60 por defecto, 0 = preguntar a Cognito en cada petición) controla la caché de la verificación del token.
+
 Las pruebas usan H2 y Cognito simulado. No prueban conectividad real con Cognito ni con Supabase.
 Tras `.\mvnw.cmd verify`, el reporte de cobertura queda en `target/site/jacoco/index.html`
-(XML en `target/site/jacoco/jacoco.xml`); la verificación exige al menos 30 % de líneas.
+(XML en `target/site/jacoco/jacoco.xml`); la verificación exige al menos 50 % de líneas y el build falla por debajo.
 
 ## Uso diario: levantar y comprobar la aplicación
 
@@ -178,11 +185,11 @@ Una vez instalado, el backend se ejecuta como servicio `systemd`; no necesitas a
 
 ## Precauciones importantes
 
-- **Migraciones:** Flyway gestiona V1, V2 y V3. Una vez aplicada una version en un ambiente compartido, no editarla: agregar V4, V5, etc.
+- **Migraciones:** Flyway gestiona V1 a V4. Una vez aplicada una version en un ambiente compartido, no editarla: agregar V5, V6, etc.
 - **Entornos:** mantener Cognito y Supabase de desarrollo separados de producción.
 - **Contraseñas y claves:** no versionar `.env`, credenciales, tokens ni contraseñas. El App Client móvil no tiene client secret. Si una credencial real se expone, rotarla.
 - **Política de contraseñas del pool de desarrollo:** relajada (8 caracteres) solo para aceptar las cuentas demo del contrato. No usar en producción.
-- **JWT:** se aceptan solo access tokens del issuer/client correctos. Un usuario desactivado conserva su token vigente hasta que expira (12 h); el login posterior queda bloqueado.
+- **JWT:** se aceptan solo access tokens del issuer/client correctos que Cognito confirma con `GetUser`. Tras un logout el token se rechaza desde la petición siguiente; un usuario desactivado deja de ser aceptado cuando vence la caché de verificación (60 s por defecto) y su login queda bloqueado. Si Cognito no responde, las peticiones con tokens fuera de caché reciben 401.
 - **Supabase RLS:** este backend usa JDBC/JPA directo; la autorización se aplica en la API.
 - **Cognito y base de datos:** no hay transacción compartida; la alta de usuarios compensa eliminando en Cognito si falla la base, y el cambio de estado revierte la base si falla Cognito.
 - **Datos personales:** solo datos ficticios (restricción 5.1 del caso).

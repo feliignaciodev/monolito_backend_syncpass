@@ -1,7 +1,8 @@
 # SyncPass — Lo que falta para cerrar la EVA3
 
-> Estado al **20-11-2026**. Complementa [`BASTIAN_LEEME.md`](./BASTIAN_LEEME.md).  
-> Lo que se comprobó ese día está marcado ✅. Lo que no se pudo comprobar dice **sin verificar**.
+> Estado al **20-11-2026**, con el código actualizado al **02-12-2026**. Complementa [`BASTIAN_LEEME.md`](./BASTIAN_LEEME.md).  
+> Lo que se comprobó el 20-11 está marcado ✅. Lo que no se pudo comprobar dice **sin verificar**. La
+> verificación en la nube no se repitió después del 20-11.
 
 ## 0. Dónde estamos
 
@@ -9,11 +10,12 @@
 |---|---|
 | Código, `/docs` y pruebas (web, backend, móvil) | ✅ Completo frente a la rúbrica |
 | Ramas | ✅ `main` = `develop` en los 3 repos |
-| Web en Vercel | ✅ https://fullstack2-proyecto-kt.vercel.app — publica `main` automáticamente. `vercel.json` reenvía `/api/*` a `https://syncpass.duckdns.org/api/*` |
+| Web en Vercel | ✅ https://fullstack2-proyecto-kt.vercel.app — publica `main` automáticamente. `vercel.json` reenvía `/api/*` a la función `api/proxy.ts`, que llama a `https://syncpass.duckdns.org/api/*` |
 | EC2 | ✅ **VERIFICADO.** Spring Boot corriendo (Java 21, Ubuntu 26.04). Health check OK. Nginx + HTTPS (Certbot) funcionando. API responde en `https://syncpass.duckdns.org/api/*` |
 | Supabase | ✅ **VERIFICADO.** Conexión OK (Session Pooler, región us-east-2). Flyway: V1, V2, V3 aplicadas. Login real y sync E2E comprobados |
+| Cambios posteriores (al 02-12) | En `main` del backend: historial de notificaciones (V4) y escritura de cursos para COORDINADOR. En las ramas `3-geolocalizacion` (backend), `2-geolocalizacion` (web) y `1-geolocalizacion` (móvil): eventos de curso con ubicación, validación de ubicación en el servidor, GPS en la app, verificación del token con Cognito (`GetUser`) y logout. **Sin verificar** en la nube |
 
-Pruebas: web 84 / 65.4 % líneas — móvil 84 / 50.0 % (JaCoCo) — backend 69 / 72.59 %.
+Pruebas: backend 99 / 72,8 % líneas (JaCoCo, 02-12-2026) — web 168 / 82,8 % líneas (Vitest) y móvil 193 / 74,7 % líneas (JaCoCo), medidas el 02-12-2026 en las ramas `2-geolocalizacion` y `1-geolocalizacion`; las tres exigen un mínimo de 50 %.
 
 ---
 
@@ -60,11 +62,14 @@ Pruebas: web 84 / 65.4 % líneas — móvil 84 / 50.0 % (JaCoCo) — backend 69 
 ### Baja prioridad
 5. **Datos semilla** — `SYNCPASS_DATOS_SEMILLA=true` por defecto; desactivar en producción (ya configurado en Parameter Store).
 6. **Cursos finalizados vs catálogo** — `CatalogoService` filtra proyectos finalizados pero carga todos los eventos/inscripciones.
-7. **Script Cognito setup** — `cognito-setup.ps1` crea el pool con alta solo por admin (incompatible con autoregistro).
+7. **Script Cognito setup** — ✅ resuelto: `cognito-setup.ps1` aplica `AllowAdminCreateUserOnly=false`, compatible con el autoregistro.
 8. **Renombrar paquete** `com.backendapp.demo` (cosmético).
 
 ### Preparación
 9. **Defensa individual** (40 % de la nota) — ensayar 2 de 3 preguntas.
+
+### Verificación pendiente
+10. **Desplegar y probar en la nube lo nuevo** — aplicar V4 en Supabase y comprobar en EC2 los eventos con ubicación, la validación de asistencia por GPS, el rechazo de un token tras `POST /api/auth/logout` y el 401 de un usuario desactivado.
 
 ---
 
@@ -96,7 +101,9 @@ Pruebas: web 84 / 65.4 % líneas — móvil 84 / 50.0 % (JaCoCo) — backend 69 
 | Pregunta probable | Dónde está la respuesta |
 |---|---|
 | ¿Cómo funciona la sincronización offline? | Móvil: `SyncRepository`, `SyncViewModel`, `SyncPassDao` (pendientes) y `SyncPassApplication` (reintento al volver la red con `NetworkCallback`). Backend: `SyncService` (lotes de hasta 500, idempotencia por `uuid`) |
-| ¿Cómo autenticas? | Móvil: `AuthRepository`, `TokenInterceptor`, `TokenAuthenticator`. Web: `src/auth/cognito.ts` (Amplify, USER_SRP_AUTH). Backend: Resource Server que valida el JWT con el JWKS de Cognito; grupos → roles |
+| ¿Cómo autenticas? | Móvil: `AuthRepository`, `TokenInterceptor`, `TokenAuthenticator`. Web: `src/auth/cognito.ts` (Amplify, USER_SRP_AUTH). Backend: Resource Server que valida el JWT con el JWKS de Cognito y luego confirma con `GetUser` que sigue vigente (`ValidadorTokenCognito`, `VerificacionTokenService`, caché 60 s); grupos → roles |
+| ¿Cómo cierras sesión? | Móvil: `POST /api/auth/logout`. Web: `signOut({ global: true })`. Backend: `SesionService` → `GlobalSignOut` en Cognito; el token queda inválido en la petición siguiente |
+| ¿Cómo se valida la ubicación? | Backend: `SyncService` recalcula con `Geolocalizacion` (Haversine) la distancia al recinto del evento → `VALIDO` / `FUERA_DE_RADIO` / `SIN_UBICACION`. El recinto lo define `EventoService` (`/api/cursos/{cursoId}/eventos`) |
 | ¿Dónde está MVVM? | `feature/*/ui/*Screen` → `*ViewModel` → repositorios → `core/datasource/{local,remote}` → Room / Retrofit / DataStore. Ningún ViewModel importa un DAO, una API ni `Context` |
 | ¿Qué pasa si sincronizas dos veces? | El backend detecta el `uuid` repetido y lo informa como duplicado; la app marca aceptados y duplicados como sincronizados, así que no se reenvían |
 | ¿Cómo se mapean los roles de la rúbrica? | `ADMINISTRADOR` → Administrador, `COORDINADOR` → Docente, `VOLUNTARIO` → Voluntario, `BENEFICIARIO` → Estudiante (enum `Rol` en el móvil; tabla en `ALCANCE.md`) |

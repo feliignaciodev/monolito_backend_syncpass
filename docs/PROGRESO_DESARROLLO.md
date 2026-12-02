@@ -4,11 +4,12 @@
 > **Fecha de creación:** 2026-11-13
 > **Referencia:** EVA-3.md — Rúbrica de Evaluación Prueba 3
 >
-> **Estado de la documentación (17-11-2026):** se distinguen **código**, **tests H2**,
-> **nube no verificada**, **despliegue (scripts preparados)** y **E2E Android**. La disponibilidad
-> actual de Supabase / EC2 / Cognito / Parameter Store / FCM **no fue verificada en esta revisión**.
-> No existe AWS API Gateway desplegado (nginx en EC2 actúa como proxy inverso). Ver
-> [`ARQUITECTURA.md`](ARQUITECTURA.md) y [`ALCANCE.md`](ALCANCE.md).
+> **Estado de la documentación (02-12-2026):** se distinguen **código**, **tests H2**,
+> **nube**, **despliegue** y **E2E Android**. Supabase, EC2 + nginx/HTTPS, Cognito y Vercel se
+> registraron como verificados el 20-11-2026 en [`PENDIENTES.md`](PENDIENTES.md) §1; no se repitió en
+> esta revisión y lo agregado después (TICKET-009 a TICKET-011) solo tiene tests H2. FCM sigue sin
+> credenciales de producción verificadas. No existe AWS API Gateway desplegado (nginx en EC2 actúa como
+> proxy inverso). Ver [`ARQUITECTURA.md`](ARQUITECTURA.md) y [`ALCANCE.md`](ALCANCE.md).
 
 ---
 
@@ -19,8 +20,8 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 | Repositorio | Tecnología | Estado |
 |-------------|------------|--------|
 | **monolito_backend_syncpass** (REPO-BE) | Spring Boot 4, Java 21, PostgreSQL (Supabase) | ✅ Backend completo |
-| **fullstack2-proyecto-kt** (REPO-WEB) | Panel web | ⏳ Pendiente de integración |
-| **syncpass-movil** (REPO-MOB) | App Android, Kotlin | ⏳ Pendiente de integración |
+| **fullstack2-proyecto-kt** (REPO-WEB) | Panel web, React + TypeScript + Vite | ✅ Integrado (desplegado en Vercel; ver §5) |
+| **syncpass-movil** (REPO-MOB) | App Android, Kotlin | ✅ Integrado (login y sync E2E registrados el 20-11-2026; FCM pendiente, ver §5) |
 
 ---
 
@@ -30,18 +31,18 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 
 | Requisito EVA-3 | Estado | Evidencia |
 |-----------------|--------|-----------|
-| Base de datos en **Supabase** | 🛠️ Código / nube no verificada | `application.properties` configurado con PostgreSQL/Supabase; Flyway V1 y V2 (más V3 preparada de notificaciones). Conexión real no verificada en esta revisión |
-| API REST en **Spring Boot** | ✅ Código | 9 controladores REST (`@RestController`) + 1 `@RestControllerAdvice`; 25 endpoints (ver `ALCANCE.md` §3) |
-| Despliegue en **AWS EC2** | 🛠️ Scripts preparados | `deploy/` presente (nginx, systemd, HTTPS, Parameter Store); instancia/HTTPS no verificados en esta revisión |
+| Base de datos en **Supabase** | ✅ Verificado 20-11-2026 | `application.properties` configurado con PostgreSQL/Supabase; Flyway V1 a V4. Conexión y V1–V3 verificadas el 20-11-2026 (`PENDIENTES.md` §1.1); V4 sin verificar en Supabase |
+| API REST en **Spring Boot** | ✅ Código | 10 controladores REST (`@RestController`) + 1 `@RestControllerAdvice`; 29 endpoints (ver `ALCANCE.md` §3) |
+| Despliegue en **AWS EC2** | ✅ Verificado 20-11-2026 | `deploy/` (nginx, systemd, HTTPS, Parameter Store); health `UP` y HTTPS comprobados el 20-11-2026 (`PENDIENTES.md` §1.2); no repetido en esta revisión |
 | API Gateway (opcional) | ❌ No desplegado | No requerido; nginx en EC2 actúa como proxy inverso. No dibujar como desplegado |
-| Autenticación con roles (Cognito) | ✅ Código + tests H2 | Grupos Cognito: ADMINISTRADOR, COORDINADOR, VOLUNTARIO, BENEFICIARIO (equivalencias en `ALCANCE.md` §7); conexión real no verificada |
+| Autenticación con roles (Cognito) | ✅ Código + tests H2 | Grupos Cognito: ADMINISTRADOR, COORDINADOR, VOLUNTARIO, BENEFICIARIO (equivalencias en `ALCANCE.md` §7); login real verificado el 20-11-2026; la verificación `GetUser` y el logout no se han probado contra el pool real |
 
 ### 2.2. Aplicación Móvil Android (EVA-3 §1.1.B)
 
 | Requisito EVA-3 | Estado | Notas |
 |-----------------|--------|-------|
-| App en **Kotlin** | 🛠️ Repo externo | `syncpass-movil` (`C:\Src\syncpass-movil`), no en este repositorio |
-| Integración **2 APIs nativas** | 🛠️ Repo externo | Cámara (QR con CameraX + ML Kit), estado de red (`NetworkCallback`), notificaciones/foreground service y DataStore (4 APIs; sin geolocalización) |
+| App en **Kotlin** | 🛠️ Repo externo | `syncpass-movil`, no en este repositorio |
+| Integración **2 APIs nativas** | 🛠️ Repo externo | Cámara (QR con CameraX + ML Kit), estado de red (`NetworkCallback`), notificaciones/foreground service, DataStore y geolocalización por GPS (`LocationManagerCompat`, cuya ubicación valida el backend) |
 | Arquitectura **MVVM** | 🛠️ Repo externo | Documentada en `ARQUITECTURA.md` §3 (Screens → ViewModels → Repositorios → Room/DataStore/Retrofit) |
 | Persistencia **offline-first** | 🛠️ Repo externo | Room + DataStore en el repo móvil; ver `ARQUITECTURA.md` §3 |
 | Sincronización explícita | ✅ Código + tests H2 | `GET /api/sync/catalogo`, `POST /api/sync/asistencias` y `POST /api/sync/encuestas`. **No existe** `/api/sync/confirmar-registro` |
@@ -53,8 +54,8 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 | **ARQUITECTURA.md** (Diagramas C4) | ✅ Documentado | C1, C2 real (sin API Gateway desplegado) y C3 MVVM; trazabilidad a clases reales |
 | **ALCANCE.md** (Levantamiento funcional) | ✅ Documentado | RF/RNF numerados, casos de uso, flujos, matriz RF→endpoint→servicio→test y backlog |
 | Mockups UI/UX | 🛠️ Parcial | `syncpass.html` existe en `/docs`; trazabilidad de implementado vs. backlog en `ALCANCE.md` |
-| Unit Tests | ✅ Tests H2 | 9 clases de test concretas (+ `PruebaBase`), 69 pruebas, 0 fallos; Cognito simulado |
-| 30% Code Coverage | ✅ Cumplido | JaCoCo 0.8.16: 72,6% de líneas; `prepare-agent` + `report` (test) + `check` (verify, mín. 0.30) |
+| Unit Tests | ✅ Tests H2 | 12 clases de test concretas (+ `PruebaBase`), 99 pruebas, 0 fallos; Cognito simulado |
+| 30% Code Coverage | ✅ Cumplido | JaCoCo 0.8.16: 72,8 % de líneas (1038/1425), 59,0 % de ramas; `prepare-agent` + `report` (test) + `check` (verify, mín. 0.50 de líneas) |
 
 ---
 
@@ -89,7 +90,7 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 - **Contrato/Notas:**
   - `POST /api/notifications/token` — autenticado, registra token FCM del dispositivo.
   - `POST /api/notifications/manual` — ADMINISTRADOR, envía notificación por roles.
-  - `GET /api/notifications/historial` — ADMINISTRADOR, historial (pendiente de implementación completa).
+  - `GET /api/notifications/historial` — ADMINISTRADOR, historial (persistido desde TICKET-009).
 - **Impacto en Web/Móvil:** El móvil consumirá el endpoint de token; la web consumirá el endpoint manual y historial.
 
 ---
@@ -103,8 +104,10 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
   - `src/main/java/com/backendapp/demo/event/NotificationEventListener.java`
   - `src/main/java/com/backendapp/demo/SyncPassApiApplication.java` (`@EnableScheduling`)
 - **Contrato/Notas:**
-  - Scheduler ejecuta cada 15 minutos buscando eventos próximos (1 hora y 1 día antes).
-  - Evento Spring `InscripcionStateChangedEvent` dispara notificación al participante al cambiar estado.
+  - Scheduler ejecuta cada 15 minutos buscando eventos que empiezan dentro de 1 hora o entre 1 hora y
+    1 día; desde TICKET-009 cada tipo de recordatorio se envía una sola vez por evento.
+  - `NotificationEventListener` escucha `InscripcionStateChangedEvent`, pero hoy ningún código publica
+    ese evento (no hay cambio de estado de inscripción en la API), así que no se dispara.
 - **Impacto en Web/Móvil:** Los usuarios recibirán notificaciones automáticas sin acción adicional.
 
 ---
@@ -127,7 +130,10 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 
 ---
 
-### [ ] **[TICKET-005] [WEB] Panel de Notificaciones**
+### [x] **[TICKET-005] [WEB] Panel de Notificaciones**
+
+> Hecho en el repo web con otros nombres de archivo: `src/pages/notifications/Notifications.tsx` y
+> `src/api/notifications.ts` (consume `/manual` e `/historial`).
 
 - **Descripción:** Crear panel de gestión de notificaciones para administradores en la web.
 - **Repositorio:** `fullstack2-proyecto-kt` (externo)
@@ -146,7 +152,7 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 
 ### [x] **[TICKET-006] [BE] CRUD de Cursos (Proyectos)**
 
-- **Descripción:** Agregar CRUD completo de cursos (sinónimo de Proyecto) con permisos de ADMINISTRADOR.
+- **Descripción:** Agregar CRUD completo de cursos (sinónimo de Proyecto) con permisos de ADMINISTRADOR (desde el commit `072bf20`, también COORDINADOR).
 - **Archivos afectados:**
   - `src/main/java/com/backendapp/demo/dto/CursoResponse.java`
   - `src/main/java/com/backendapp/demo/dto/CursoCreateRequest.java`
@@ -162,12 +168,12 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 - **Contrato/Notas:**
   - `GET /api/cursos` — listar cursos activos (autenticado).
   - `GET /api/cursos/{id}` — detalle de un curso (autenticado).
-  - `POST /api/cursos` — crear un nuevo curso (ADMINISTRADOR).
-  - `PUT /api/cursos/{id}` — editar un curso (ADMINISTRADOR).
-  - `PATCH /api/cursos/{id}/desactivar` — desactivar un curso (ADMINISTRADOR).
+  - `POST /api/cursos` — crear un nuevo curso (ADMINISTRADOR, COORDINADOR).
+  - `PUT /api/cursos/{id}` — editar un curso (ADMINISTRADOR, COORDINADOR).
+  - `PATCH /api/cursos/{id}/desactivar` — desactivar un curso (ADMINISTRADOR, COORDINADOR).
   - Los cursos desactivados cambian estado a `FINALIZADO` y se excluyen del catálogo.
 - **Impacto en Web/Móvil:** La app móvil ya consume `/api/sync/catalogo`, que filtra cursos FINALIZADO automáticamente.
-- **Pruebas:** 17 casos de prueba en `CursoTest.java` (CRUD, validación, permisos 403, desactivación).
+- **Pruebas:** 22 casos de prueba en `CursoTest.java` (CRUD, validación, permisos 403, desactivación, recientes).
 
 ---
 
@@ -185,7 +191,10 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 
 ---
 
-### [ ] **[TICKET-008] [WEB] Panel de Gestión de Cursos**
+### [x] **[TICKET-008] [WEB] Panel de Gestión de Cursos**
+
+> Hecho en el repo web con otros nombres de archivo: `src/pages/cursos/Cursos.tsx` y `src/api/cursos.ts`
+> (crear, editar y desactivar).
 
 - **Descripción:** Crear panel web para que ADMINISTRADOR gestione cursos (crear, editar, desactivar).
 - **Repositorio:** `fullstack2-proyecto-kt` (externo)
@@ -204,9 +213,43 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 
 ---
 
+### [x] **[TICKET-009] [BE] Historial de notificaciones persistido**
+
+- **Descripción:** Guardar cada envío (manual o recordatorio) y devolverlo en el historial; deduplicar los recordatorios del scheduler.
+- **Archivos afectados:** `V4__notificacion_historial.sql`, `domain/NotificacionHistorial.java`, `repository/NotificacionHistorialRepository.java`, `service/NotificationService.java`, `api/NotificationController.java`, `scheduler/NotificationScheduler.java`.
+- **Contrato/Notas:** `GET /api/notifications/historial` devuelve `{id, titulo, cuerpo, roles, enviadoEn, dispositivosEnviados}` del más reciente al más antiguo. Sin test dedicado.
+
+---
+
+### [x] **[TICKET-010] [BE] Eventos de un curso con ubicación y validación de asistencia en el servidor**
+
+- **Descripción:** CRUD (sin eliminación) de las sesiones de un curso con la ubicación del recinto, y cálculo en el servidor de la distancia y el estado de cada asistencia.
+- **Archivos afectados:** `api/CursoEventoController.java`, `service/EventoService.java`, `dto/EventoRequest.java`, `domain/Evento.java`, `domain/Geolocalizacion.java`, `service/SyncService.java`, `config/SecurityConfiguration.java`.
+- **Contrato/Notas:**
+  - `GET /api/cursos/{cursoId}/eventos` (autenticado), `POST` y `PUT /{eventoId}` (ADMINISTRADOR, COORDINADOR).
+  - Límites: nombre y recinto ≤150, dirección ≤200, `fechaHora` >0, cupos 1..10000, quórum 0..cupos, latitud −90..90, longitud −180..180, radio 10..5000 m.
+  - 409 al crear en un curso `FINALIZADO`; 404 "Evento no encontrado" si el evento es de otro curso.
+  - En `POST /api/sync/asistencias`, con latitud y longitud el servidor calcula la distancia (Haversine) y fija `VALIDO` / `FUERA_DE_RADIO`; sin ellas, `SIN_UBICACION`; con solo una, rechazo.
+  - Sin migración nueva: las columnas de ubicación ya estaban en V2.
+- **Pruebas:** `EventoCursoTest` (8), `GeolocalizacionTest` (5) y 2 casos nuevos en `SyncTest`.
+
+---
+
+### [x] **[TICKET-011] [BE] Verificación del token con Cognito y cierre de sesión**
+
+- **Descripción:** Rechazar tokens revocados o de usuarios desactivados y permitir cerrar sesión revocando los tokens en Cognito.
+- **Archivos afectados:** `config/ValidadorTokenCognito.java`, `config/SecurityConfiguration.java`, `service/VerificacionTokenService.java`, `service/SesionService.java`, `service/CognitoService.java` (`tokenVigente`, `cerrarSesionGlobal`), `api/AuthController.java`.
+- **Contrato/Notas:**
+  - Tras la validación local, `GetUser` en Cognito; caché `syncpass.seguridad.cache-validacion-cognito-segundos` (60 s por defecto, 0 = siempre), nunca más allá de la expiración; falla cerrada si Cognito no responde.
+  - `POST /api/auth/logout` (autenticado) → `GlobalSignOut` → 204; 502 si Cognito no responde.
+- **Pruebas:** `ValidacionTokenCognitoTest` (4), `VerificacionTokenServiceTest` (8) y 3 casos de logout en `AuthTest`.
+- **Impacto en Web/Móvil:** la app Android llama a `POST /api/auth/logout` al cerrar sesión; la web usa `signOut({ global: true })` de Amplify.
+
+---
+
 ## 4. Endpoints del Backend (Resumen)
 
-> Listado completo y verificado de los 25 endpoints en [`ALCANCE.md` §3](ALCANCE.md).
+> Listado completo y verificado de los 29 endpoints en [`ALCANCE.md` §3](ALCANCE.md).
 > **No existen** `/api/sync/confirmar-registro` ni `/api/reportes/proyecto/{id}`.
 
 ### Endpoints existentes (pre-existentes)
@@ -215,6 +258,7 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 |--------|------|---------------|-----|-------------|
 | `POST` | `/api/auth/login` | — | Cualquier usuario | Login con Cognito |
 | `POST` | `/api/auth/registro`, `/api/auth/registro/confirmar`, `/api/auth/registro/reenviar-codigo` | — | Cualquier usuario | Registro y confirmación de email |
+| `POST` | `/api/auth/logout` | JWT | Autenticado | Cierre de sesión: `GlobalSignOut` en Cognito (TICKET-011) |
 | `GET` | `/api/me` | JWT | Autenticado | Perfil (`sub`) y roles del token |
 | `GET` | `/api/sync/catalogo` | JWT | Autenticado | Catálogo completo (proyectos + eventos) |
 | `POST` | `/api/sync/asistencias`, `/api/sync/encuestas` | JWT | Autenticado | Subida idempotente por lotes |
@@ -229,10 +273,10 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 |--------|------|---------------|-----|-------------|
 | `POST` | `/api/notifications/token` | JWT | Autenticado | Registrar token FCM |
 | `POST` | `/api/notifications/manual` | JWT | ADMINISTRADOR | Enviar notificación manual |
-| `GET` | `/api/notifications/historial` | JWT | ADMINISTRADOR | **Devuelve `[]`** (tabla de historial en backlog) |
+| `GET` | `/api/notifications/historial` | JWT | ADMINISTRADOR | Historial de envíos persistido (TICKET-009) |
 
-> Notificaciones: alcance **parcial / backlog** (token y envío manual con código; sin credenciales FCM
-> de producción, sin tests dedicados y sin historial persistido). No rehacer notificaciones.
+> Notificaciones: alcance **parcial** (token, envío manual, scheduler e historial con código; sin
+> credenciales FCM de producción verificadas y sin tests dedicados). No rehacer notificaciones.
 
 ### Endpoints de Cursos (TICKET-006)
 
@@ -240,9 +284,18 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 |--------|------|---------------|-----|-------------|
 | `GET` | `/api/cursos` | JWT | Autenticado | Listar cursos activos |
 | `GET` | `/api/cursos/{id}` | JWT | Autenticado | Detalle de un curso |
-| `POST` | `/api/cursos` | JWT | ADMINISTRADOR | Crear un curso |
-| `PUT` | `/api/cursos/{id}` | JWT | ADMINISTRADOR | Editar un curso |
-| `PATCH` | `/api/cursos/{id}/desactivar` | JWT | ADMINISTRADOR | Desactivar un curso |
+| `GET` | `/api/cursos/recientes` | — | Público | Últimos cursos activos (portada web) |
+| `POST` | `/api/cursos` | JWT | ADMINISTRADOR, COORDINADOR | Crear un curso |
+| `PUT` | `/api/cursos/{id}` | JWT | ADMINISTRADOR, COORDINADOR | Editar un curso |
+| `PATCH` | `/api/cursos/{id}/desactivar` | JWT | ADMINISTRADOR, COORDINADOR | Desactivar un curso |
+
+### Endpoints de Eventos de un Curso (TICKET-010)
+
+| Método | Ruta | Autenticación | Rol | Descripción |
+|--------|------|---------------|-----|-------------|
+| `GET` | `/api/cursos/{cursoId}/eventos` | JWT | Autenticado | Sesiones del curso con ubicación, ordenadas por fecha |
+| `POST` | `/api/cursos/{cursoId}/eventos` | JWT | ADMINISTRADOR, COORDINADOR | Crear una sesión (409 si el curso está `FINALIZADO`) |
+| `PUT` | `/api/cursos/{cursoId}/eventos/{eventoId}` | JWT | ADMINISTRADOR, COORDINADOR | Editar una sesión (404 si es de otro curso) |
 
 ---
 
@@ -257,27 +310,33 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 | Reportes CSV | ✅ Completado | `ReporteTest.java` |
 | Usuarios CRUD | ✅ Completado | `UsuarioTest.java` |
 | Seguridad (roles) | ✅ Completado | `SeguridadTest.java` |
-| Notificaciones Push (FCM) | ⏳ Parcial / backlog | Código de token/manual/scheduler; historial devuelve `[]`; sin tests dedicados |
+| Notificaciones Push (FCM) | ⏳ Parcial | Token, envío manual, scheduler e historial persistido (V4); sin credenciales FCM de producción verificadas; sin tests dedicados |
 | CRUD Cursos | ✅ Código + tests H2 | `CursoTest.java` (22 pruebas) |
-| **Total pruebas** | **69 pruebas, 0 fallos (tests H2)** | `.\mvnw.cmd verify` → BUILD SUCCESS; JaCoCo 72,59% líneas |
+| Eventos de curso con ubicación | ✅ Código + tests H2 | `EventoCursoTest.java` (8 pruebas) |
+| Validación de ubicación en el servidor | ✅ Código + tests H2 | `GeolocalizacionTest.java` (5), `SyncTest.java` |
+| Verificación del token con Cognito + logout | ✅ Código + tests H2 | `ValidacionTokenCognitoTest.java` (4), `VerificacionTokenServiceTest.java` (8), `AuthTest.java` |
+| **Total pruebas** | **99 pruebas, 0 fallos (tests H2)** | `.\mvnw.cmd verify` (02-12-2026) → BUILD SUCCESS; JaCoCo 72,8 % líneas (mínimo 50 %) |
 
 **Leyenda de estado (REPO-BE):** ✅ código + tests H2 · 🛠️ código/scripts listos, nube no verificada ·
 ⏳ parcial/backlog. Las pruebas usan H2 y Cognito simulado: **no** prueban conectividad con AWS ni Supabase.
-El login móvil se documentó históricamente como E2E; catálogo/sync/reportes desde la app siguen pendientes.
+Login y sync (catálogo, asistencia, idempotencia) se registraron como E2E el 20-11-2026 (`PENDIENTES.md` §1);
+lo agregado después no tiene prueba E2E.
 
 ### REPO-WEB (fullstack2-proyecto-kt) — Repositorio externo
 
 | Componente | Estado | Documento de referencia |
 |------------|--------|------------------------|
-| Panel de Notificaciones | ⏳ Pendiente | `docs/PROMPT_WEB_NOTIFICACIONES.md` |
-| Panel de Cursos | ⏳ Pendiente | `docs/PROMPT_WEB_CURSOS.md` |
+| Panel de Notificaciones | ✅ Hecho (`src/pages/notifications/Notifications.tsx`) | `docs/PROMPT_WEB_NOTIFICACIONES.md` |
+| Panel de Cursos | ✅ Hecho (`src/pages/cursos/Cursos.tsx`) | `docs/PROMPT_WEB_CURSOS.md` |
+| Sesiones del curso con mapa (OpenStreetMap) y cierre de sesión global | ✅ Código (`src/components/organisms/SesionesCurso.tsx`, `src/auth/cognito.ts`) | — |
 
 ### REPO-MOB (syncpass-movil) — Repositorio externo
 
 | Componente | Estado | Documento de referencia |
 |------------|--------|------------------------|
-| Integración FCM | ⏳ Pendiente | `docs/PROMPT_MOVIL_NOTIFICACIONES.md` |
+| Integración FCM | ⏳ Pendiente (la app no incluye Firebase Messaging) | `docs/PROMPT_MOVIL_NOTIFICACIONES.md` |
 | Verificación Cursos | ⏳ Pendiente | `docs/PROMPT_MOVIL_CURSOS.md` |
+| GPS real (`LocationManagerCompat`) y logout con `POST /api/auth/logout` | ✅ Código | — |
 
 ---
 
@@ -286,6 +345,10 @@ El login móvil se documentó históricamente como E2E; catálogo/sync/reportes 
 | Archivo | Propósito |
 |---------|-----------|
 | `eva-3.md` | Rúbrica de evaluación EVA-3 (referencia) |
+| `ARQUITECTURA.md` | Modelo C4 (C1, C2, C3) y trazabilidad a clases del backend |
+| `ALCANCE.md` | RF, RNF, casos de uso, flujos, endpoints y matriz RF→endpoint→servicio→test |
+| `PENDIENTES.md` | Verificación en la nube (20-11-2026) y lo que falta |
+| `BASTIAN_LEEME.md` | Guía de estado para quien continúe el proyecto |
 | `PROGRESO_DESARROLLO.md` | Este archivo — seguimiento de tickets y progreso |
 | `API_CONTRACT_NOTIFICACIONES.md` | Especificación completa de API de notificaciones |
 | `PROMPT_WEB_NOTIFICACIONES.md` | Prompt para integrar notificaciones en la web |
@@ -310,19 +373,20 @@ El login móvil se documentó históricamente como E2E; catálogo/sync/reportes 
 
 ### Testing y cobertura (EVA-3 §1.2.C)
 
-- [x] **Reporte JaCoCo** — `jacoco-maven-plugin` 0.8.16 en `pom.xml`: `prepare-agent`, `report` en `test` y `check` en `verify` (mínimo 0.30 de líneas). Resultado real: **72,59%** (887 cubiertas / 1222). Reporte: `target/site/jacoco/index.html` y `target/site/jacoco/jacoco.xml`.
+- [x] **Reporte JaCoCo** — `jacoco-maven-plugin` 0.8.16 en `pom.xml`: `prepare-agent`, `report` en `test` y `check` en `verify` (mínimo 0.50 de líneas; el build falla por debajo). Resultado real (02-12-2026): **72,8 %** (1038 cubiertas / 1425) y 59,0 % de ramas. Reporte: `target/site/jacoco/index.html` y `target/site/jacoco/jacoco.xml`.
 - [ ] **Pruebas de notificaciones** — Backlog (alcance parcial; no rehacer notificaciones).
 
-### Despliegue (EVA-3 §1.1.A) — no verificado en esta revisión
+### Despliegue (EVA-3 §1.1.A)
 
-- [ ] **AWS EC2** — Verificar instancia activa y accesible (scripts `deploy/` preparados).
+- [x] **AWS EC2** — Instancia activa y accesible verificada el 20-11-2026 (`PENDIENTES.md` §1.2); no repetido en esta revisión.
+- [ ] **Desplegar lo nuevo** — V4, eventos con ubicación, `GetUser` y logout no están verificados en EC2/Supabase.
 - [ ] **Configuración FCM** — Credenciales de producción y E2E pendientes (fuera del alcance principal).
 
 ### Entidades pendientes de mantenimiento
 
 Las siguientes entidades podrían necesitar mantenedores CRUD similares al de cursos en futuras entregas:
 
-- [ ] **Eventos/Talleres** — CRUD completo con permisos de COORDINADOR/ADMINISTRADOR.
+- [ ] **Eventos/Talleres** — Listar, crear y editar ya existen con permisos de COORDINADOR/ADMINISTRADOR (TICKET-010); falta eliminar.
 - [ ] **Participantes** — Gestión de participantes registrados.
 - [ ] **Encuestas** — Creación y edición de encuestas de satisfacción.
 - [ ] **Inscripciones** — Panel de aprobación/rechazo de inscripciones.
@@ -337,10 +401,10 @@ Las siguientes entidades podrían necesitar mantenedores CRUD similares al de cu
 # Compilar el proyecto
 .\mvnw.cmd clean compile -DskipTests
 
-# Ejecutar todas las pruebas (64) y generar el reporte JaCoCo
+# Ejecutar todas las pruebas (99) y generar el reporte JaCoCo
 .\mvnw.cmd clean test
 
-# Ejecutar pruebas + verificar cobertura mínima del 30%
+# Ejecutar pruebas + verificar cobertura mínima del 50 % de líneas
 .\mvnw.cmd verify
 
 # Ejecutar pruebas específicas
@@ -370,9 +434,11 @@ DB_PASSWORD=...
 ```
 
 En EC2 estos seis valores se leen de `/syncpass/prod/*` (Parameter Store) mediante
-`deploy/server/start.sh`. Las propiedades FCM (`fcm.projectId`, `fcm.credentialsPath`) quedan en backlog:
-**no hay credenciales de producción configuradas ni verificadas**.
+`deploy/server/start.sh`. FCM se configura con `FCM_CREDENTIALS_JSON` (JSON o base64) o con la propiedad
+`fcm.credentials-path`; sin credenciales, `FcmClient` registra un aviso y no envía. **No hay credenciales
+de producción verificadas**. La caché de la verificación del token se ajusta con
+`syncpass.seguridad.cache-validacion-cognito-segundos` (opcional; 60 por defecto).
 
 ---
 
-*Última actualización: 2026-11-17 (corrección de coherencia documental; cobertura JaCoCo).*
+*Última actualización: 2026-12-02 (eventos con ubicación, validación de asistencia en el servidor, verificación del token con Cognito, logout; 99 pruebas, JaCoCo 72,8 %).*

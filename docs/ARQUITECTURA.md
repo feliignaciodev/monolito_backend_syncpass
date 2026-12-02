@@ -1,10 +1,11 @@
 # Arquitectura — SyncPass Backend (modelado C4)
 
-> **Estado del documento (17-11-2026):** describe el **código real** de `monolito_backend_syncpass`
-> y su contrato con los repositorios móvil/web. Los diagramas C2 muestran la topología **prevista**
-> por los scripts de `deploy/`. La **disponibilidad actual de Supabase / EC2 / Cognito / Parameter Store / FCM
-> NO fue verificada en esta revisión**: los scripts y la configuración están preparados, pero no se afirma
-> que los recursos estén activos ni que el despliegue esté operativo. Tampoco se afirma que exista AWS
+> **Estado del documento (02-12-2026):** describe el **código real** de `monolito_backend_syncpass`
+> y su contrato con los repositorios móvil/web. El diagrama C2 muestra la topología definida por los
+> scripts de `deploy/`. El despliegue (Supabase, EC2 + nginx/HTTPS, Cognito, Vercel) se registró como
+> verificado el 20-11-2026 en [`PENDIENTES.md`](PENDIENTES.md) §1; **no se repitió en esta revisión**, y
+> lo agregado después (historial V4, eventos con ubicación, validación de ubicación en el servidor,
+> verificación del token con Cognito y cierre de sesión) solo está probado con tests H2. No existe AWS
 > API Gateway (es opcional en la rúbrica y **no está desplegado**): el tráfico entra por **nginx en EC2**,
 > que actúa como proxy inverso.
 
@@ -15,6 +16,7 @@
 | **Código** | Implementado y presente en este repositorio. |
 | **Tests H2** | Cubierto por pruebas automáticas con H2 + Cognito simulado; no prueba conectividad cloud. |
 | **Nube (no verificada)** | Scripts/configuración listos; disponibilidad real NO comprobada en esta revisión. |
+| **Nube (verificada 20-11-2026)** | Comprobado en vivo ese día según `PENDIENTES.md` §1; no repetido en esta revisión. |
 | **Desplegado** | Solo se documenta el mecanismo de publicación; no se declara instancia activa verificada. |
 | **E2E Android** | Prueba extremo a extremo con la app; solo se documenta lo históricamente verificado. |
 
@@ -37,7 +39,7 @@ flowchart LR
 
     subgraph Canales
         ANDROID[App Android<br/>Kotlin + Compose]
-        WEB[Panel Web<br/>repo externo · pendiente]
+        WEB[Panel Web<br/>React · Vercel]
     end
 
     subgraph Sistema
@@ -69,8 +71,8 @@ sin crear ni renombrar roles. La equivalencia documentada es:
 
 | Perfil (rúbrica / producto) | Grupo Cognito (= `Rol`) | Permisos clave en la API |
 |---|---|---|
-| Administrador | `ADMINISTRADOR` | Usuarios, cursos (escritura), reportes, métricas, notificación manual/historial |
-| Docente | `COORDINADOR` | Métricas y reportes; catálogo y sync |
+| Administrador | `ADMINISTRADOR` | Usuarios, cursos y sus eventos (escritura), reportes, métricas, notificación manual/historial |
+| Docente | `COORDINADOR` | Cursos y sus eventos (escritura), métricas y reportes; catálogo y sync |
 | Voluntario | `VOLUNTARIO` | Catálogo y sync (usuario autenticado) |
 | Estudiante | `BENEFICIARIO` | Catálogo y sync (usuario autenticado); es el rol del auto-registro |
 
@@ -94,10 +96,10 @@ cuando un usuario tiene varios; `UsuarioService.login` sincroniza ese valor al p
 
 | Sistema | Rol | Estado |
 |---|---|---|
-| **AWS Cognito** | User Pool: contraseñas, grupos y emisión de access tokens. El backend valida el JWT y usa la API admin para alta/baja/cambio de estado. | Código + tests con mock; connection real no verificada en esta revisión. |
-| **Supabase / PostgreSQL** | Persistencia de perfil y dominio (proyectos, eventos, inscripciones, participantes, asistencias, encuestas). Flyway `ddl-auto=validate`. | Código + scripts + tests H2; conexión/disponibilidad actual no verificada. |
-| **Firebase Cloud Messaging** | Envío de push (manual, recordatorios, eventos de inscripción). | **Parcial / backlog**: ver `ALCANCE.md` y el aviso en `API_CONTRACT_NOTIFICACIONES.md`. |
-| **nginx en EC2** | Proxy inverso HTTPS → `127.0.0.1:8080`. | Scripts preparados; instancia/HTTPS no verificados en esta revisión. |
+| **AWS Cognito** | User Pool: contraseñas, grupos y emisión de access tokens. El backend valida el JWT, confirma con `GetUser` que cada token sigue vigente, revoca tokens con `GlobalSignOut` (logout) y usa la API admin para alta, baja y cambio de estado. | Código + tests con mock. Login real verificado el 20-11-2026 (`PENDIENTES.md` §1.3); `GetUser`/`GlobalSignOut` sin verificar contra el pool real. |
+| **Supabase / PostgreSQL** | Persistencia de perfil y dominio (proyectos, eventos, inscripciones, participantes, asistencias, encuestas, dispositivos push, historial de notificaciones). Flyway `ddl-auto=validate`. | Código + scripts + tests H2. Conexión y V1–V3 verificadas el 20-11-2026; V4 sin verificar en Supabase. |
+| **Firebase Cloud Messaging** | Envío de push (manual y recordatorios del scheduler). | **Parcial**: historial persistido (V4), sin credenciales de producción verificadas; ver `ALCANCE.md` y `API_CONTRACT_NOTIFICACIONES.md`. |
+| **nginx en EC2** | Proxy inverso HTTPS → `127.0.0.1:8080`. | Verificado el 20-11-2026 (Certbot, health `UP`); no repetido en esta revisión. |
 | **AWS API Gateway** | Opcional según la rúbrica. | **No desplegado.** No se dibuja en el flujo real (C2). |
 
 ---
@@ -107,7 +109,7 @@ cuando un usuario tiene varios; `UsuarioService.login` sincroniza ese valor al p
 ```mermaid
 flowchart TB
     ANDROID[App Android<br/>Kotlin/Compose] -->|HTTPS :443| NGINX
-    WEB[Panel Web<br/>repo externo · pendiente] -->|HTTPS :443| NGINX
+    WEB[Panel Web<br/>React · Vercel] -->|HTTPS :443| NGINX
 
     subgraph EC2[EC2 · Amazon Linux 2023 · systemd]
         NGINX[nginx<br/>proxy inverso + TLS]
@@ -136,23 +138,34 @@ flowchart TB
    `COGNITO_ISSUER`, `COGNITO_CLIENT_ID` y `COGNITO_USER_POOL_ID` desde
    `/syncpass/prod/*` (Parameter Store, SecureString) usando el rol IAM de la instancia
    (`deploy/parameter-store.ps1`, `deploy/iam-policy.json`).
-4. **Cognito** es externo a la EC2: el backend valida firma, issuer, expiración, `token_use=access` y
-   `client_id` (`SecurityConfiguration#jwtDecoder`) y llama a la API admin solo en altas de usuario
-   (`CognitoService`).
+4. **Cognito** es externo a la EC2: el backend valida localmente firma, issuer, expiración,
+   `token_use=access` y `client_id` (`SecurityConfiguration#jwtDecoder`) y luego pregunta a Cognito
+   (`GetUser`) si el token sigue vigente, con caché de 60 s por defecto (ver §4.1). `CognitoService`
+   también llama a Cognito en login (`InitiateAuth`), auto-registro (`SignUp`, `ConfirmSignUp`,
+   `ResendConfirmationCode`), cierre de sesión (`GlobalSignOut`) y en la API admin (alta, baja,
+   activar/desactivar, lectura del perfil en el primer login).
 5. **Supabase** se alcanza por el Session pooler con `sslmode=require`
-   (`spring.datasource.url=${DB_URL:...}`). Flyway aplica V1/V2 y la migración V3 preparada para
-   notificaciones; Hibernate queda en `validate`.
-6. **FCM** se muestra en trazo discontinuo porque su integración es parcial (backlog).
+   (`spring.datasource.url=${DB_URL:...}`). Flyway aplica V1 (roles/usuarios), V2 (dominio), V3
+   (dispositivos push) y V4 (historial de notificaciones); Hibernate queda en `validate`.
+6. **FCM** se muestra en trazo discontinuo porque su integración es parcial.
+7. **Clientes en producción:** la web y la app (build release) llaman a
+   `https://fullstack2-proyecto-kt.vercel.app/api/*`; una función de Vercel del repo web (`api/proxy.ts`)
+   reenvía esas peticiones a `https://syncpass.duckdns.org` (nginx).
+8. **Sistema operativo:** los scripts de `deploy/server/` preparan Amazon Linux 2023 (`dnf`, usuario
+   `ec2-user`), que es lo que muestra el diagrama; el registro del 20-11-2026 (README, `PENDIENTES.md`)
+   indica que la instancia verificada corre Ubuntu 26.04. No se comprobó en esta revisión cuál es la
+   vigente.
 
 ### 2.1 Estado real de despliegue y verificación
 
 | Capacidad | Estado honesto |
 |---|---|
 | Código Spring Boot, contrato REST, reglas de seguridad | **Código** |
-| 69 tests, 0 fallos, JaCoCo ≥ 30% (72,6 % líneas) | **Tests H2** (Cognito simulado; sin AWS/Supabase reales) |
-| Scripts EC2 / nginx / HTTPS / Parameter Store / IAM | **Código → Nube (no verificada en esta revisión)** |
-| Login móvil con cuenta real | **E2E Android** (documentado históricamente; no reproducido en esta revisión) |
-| Catálogo + sync + reportes desde la app | **E2E Android pendiente** |
+| 99 tests, 0 fallos, JaCoCo ≥ 50 % exigido (72,8 % líneas) | **Tests H2** (Cognito simulado; sin AWS/Supabase reales) |
+| Scripts EC2 / nginx / HTTPS / Parameter Store / IAM | **Nube (verificada 20-11-2026)** |
+| Login móvil con cuenta real | **E2E Android** (registrado el 20-11-2026; no reproducido en esta revisión) |
+| Catálogo + sync desde la app | **E2E Android** (registrado el 20-11-2026 en el README y `PENDIENTES.md` §1.4; no reproducido) |
+| Eventos con ubicación, verificación `GetUser` y logout (backend); GPS y logout en la app | **Código** (backend con tests H2); sin verificación en la nube ni E2E |
 | Disponibilidad actual de `https://syncpass.duckdns.org/api/health` | **No verificada en esta revisión**; comprobarla antes de afirmar disponibilidad |
 
 > No se declaran requisitos cloud como cumplidos. Para verificar: `Invoke-RestMethod
@@ -229,8 +242,14 @@ flowchart TB
 | ViewModel | `*ViewModel.kt` (`@HiltViewModel`), `uiState: StateFlow<*UiState>` | Lógica de presentación; expone estado inmutable; **solo** depende de repositorios (ninguno recibe DAO, API ni `Context`). |
 | Repositorios | `core/database/repository/SyncRepository.kt`, `UniversidadRepository.kt`, `feature/auth/data/AuthRepository.kt`, `feature/notificaciones/data/NotificacionesRepository.kt` | Reglas de negocio y coordinación local/remoto (offline-first); trabajan contra los datasources. |
 | DataSources | `core/datasource/local/{SyncLocalDataSource,UniversidadLocalDataSource,SesionLocalDataSource}.kt`, `core/datasource/remote/{SyncRemoteDataSource,AuthRemoteDataSource}.kt` | Únicas clases que usan DAOs, APIs de Retrofit y DataStore. |
-| Local | `core/database/local/database/AppDatabase.kt` (Room v3, `SyncPassDao`, `UniversidadDao`), `core/datastore/TokenDataStore.kt` | Caché del catálogo, cola de asistencias/encuestas pendientes, token de sesión. |
+| Local | `core/database/local/database/AppDatabase.kt` (Room v4, `SyncPassDao`, `UniversidadDao`), `core/datastore/TokenDataStore.kt` | Caché del catálogo, cola de asistencias/encuestas pendientes, token de sesión. |
 | Remote | `core/network/remote/{AuthApi,SyncApi,EventoApi,UsuarioApi}.kt`, `TokenInterceptor`, `TokenAuthenticator` | Llamadas HTTP al backend; interceptor inyecta `Authorization: Bearer`. |
+
+> Las rutas de esta tabla y del diagrama corresponden a `main` del repo móvil. En la rama que agrega el
+> GPS y el logout (`1-geolocalizacion`) los repositorios (incluidos `AuthRepository`,
+> `NotificacionesRepository` y el nuevo `UbicacionRepository`) quedan en `core/database/repository/`,
+> `TokenDataStore` pasa a `core/datasource/local/` y la capa remota queda en `AuthApi`, `SyncApi` y
+> `CursoApi`.
 
 **Roles en la app:** `core/common/auth/Rol` traduce los grupos de Cognito a los perfiles de la rúbrica
 (BENEFICIARIO → Estudiante, COORDINADOR → Docente, VOLUNTARIO → Voluntario, ADMINISTRADOR →
@@ -244,10 +263,12 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
 - `SyncRepository.descargarYGuardarCatalogo()` persiste proyectos/eventos/participantes/inscripciones
   en Room; `sincronizarAsistenciasPendientes()` / `sincronizarEncuestasPendientes()` envían la cola y
   marcan como sincronizados tanto `aceptados` **como** `duplicados` (reintento seguro).
-- `AuthApi` contiene login, registro, confirmar y reenviar-código. **No hay endpoint de refresh en el
-  backend**: `TokenAuthenticator` limpia los tokens ante un 401 y la app debe pedir un nuevo login.
-  El modelo `RefreshTokenRequest` / `getRefreshToken()` existe en la app pero no tiene contrato en la
-  API (ver backlog en `ALCANCE.md`).
+- `AuthApi` contiene login, registro, confirmar, reenviar-código y logout (`POST api/auth/logout`, que
+  la app llama al cerrar sesión). **No hay endpoint de refresh en el backend**: `TokenAuthenticator`
+  limpia los tokens ante un 401 y la app debe pedir un nuevo login. `TokenDataStore.getRefreshToken()`
+  existe en la app pero no tiene contrato en la API (ver backlog en `ALCANCE.md`).
+- La app obtiene la ubicación del GPS con `LocationManagerCompat` (`UbicacionLocalDataSource`, sin
+  Google Play Services) y la envía en cada marca; el backend recalcula distancia y estado (§4.2).
 
 ---
 
@@ -256,19 +277,22 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
 | Responsabilidad | Clase(s) real | Archivo |
 |---|---|---|
 | Arranque / composición | `SyncPassApiApplication` (`@SpringBootApplication`, `@EnableScheduling`) | `src/main/java/com/backendapp/demo/SyncPassApiApplication.java` |
-| Seguridad y JWT | `SecurityConfiguration` (`securityFilterChain`, `jwtAuthenticationConverter`, `jwtDecoder`) | `config/SecurityConfiguration.java` |
+| Seguridad y JWT | `SecurityConfiguration` (`securityFilterChain`, `jwtAuthenticationConverter`, `jwtDecoder`), `ValidadorTokenCognito` (validación local + remota) | `config/` |
+| Vigencia del token y cierre de sesión | `VerificacionTokenService` (`GetUser` con caché), `SesionService` (logout) | `service/` |
 | Propiedades Cognito | `CognitoProperties` | `config/CognitoProperties.java` |
-| Cliente/admin Cognito | `CognitoService` | `service/CognitoService.java` |
-| Login, registro, usuarios | `UsuarioService`, `AuthController`, `UsuarioController` | `service/`, `api/` |
+| Cliente/admin Cognito | `CognitoService` (`login`, `tokenVigente`, `cerrarSesionGlobal`, registro y API admin) | `service/CognitoService.java` |
+| Login, logout, registro, usuarios | `UsuarioService`, `AuthController`, `UsuarioController` | `service/`, `api/` |
 | Sync offline | `SyncController`, `SyncService`, `CatalogoService` | `api/`, `service/` |
-| DTOs del contrato | `AsistenciaLoteRequest`, `EncuestaLoteRequest`, `ResultadoSyncResponse`, `ErrorResponse`, … | `dto/` |
-| Dominio | `Asistencia`, `Encuesta`, `Participante`, `Evento`, `Proyecto`, `Inscripcion`, `Rol`, `TipoParticipante` | `domain/` |
-| Repositorios | `AsistenciaRepository`, `EncuestaRepository`, `EventoRepository`, `ParticipanteRepository`, `ProyectoRepository`, `InscripcionRepository`, `UsuarioRepository`, `RolRepository` | `repository/` |
+| Ubicación de la asistencia | `Geolocalizacion` (Haversine, radio terrestre 6 371 000 m), usado por `SyncService` | `domain/Geolocalizacion.java` |
+| Eventos de un curso | `CursoEventoController`, `EventoService`, `EventoRequest` | `api/`, `service/`, `dto/` |
+| DTOs del contrato | `AsistenciaLoteRequest`, `EncuestaLoteRequest`, `ResultadoSyncResponse`, `EventoRequest`, `ErrorResponse`, … | `dto/` |
+| Dominio | `Asistencia`, `Encuesta`, `Participante`, `Evento`, `Proyecto`, `Inscripcion`, `Usuario`, `Rol`, `TipoParticipante`, `EstadoValidacion`, `DispositivoPush`, `NotificacionHistorial` | `domain/` |
+| Repositorios | `AsistenciaRepository`, `EncuestaRepository`, `EventoRepository`, `ParticipanteRepository`, `ProyectoRepository`, `InscripcionRepository`, `UsuarioRepository`, `RolRepository`, `DispositivoPushRepository`, `NotificacionHistorialRepository` | `repository/` |
 | Reportes | `ReporteController`, `EventoController`, `ReporteService` | `api/`, `service/` |
 | Cursos (proyectos) | `CursoController`, `CursoService` | `api/`, `service/` |
-| Notificaciones (parcial) | `NotificationController`, `NotificationService`, `FcmClient`, `NotificationScheduler`, eventos de inscripción | `api/`, `service/`, `scheduler/`, `event/` |
+| Notificaciones (parcial) | `NotificationController`, `NotificationService`, `FcmClient`, `NotificationScheduler`, `NotificationEventListener` (nada publica su evento) | `api/`, `service/`, `scheduler/`, `event/` |
 | Errores uniformes | `GlobalExceptionHandler` → `{"error":"..."}` | `api/GlobalExceptionHandler.java` |
-| Esquema | Flyway `V1__create_roles_and_users.sql`, `V2__dominio_syncpass.sql` y `V3__add_push_notifications.sql` (preparada, notificaciones) | `src/main/resources/db/migration/` |
+| Esquema | Flyway `V1__create_roles_and_users.sql`, `V2__dominio_syncpass.sql`, `V3__add_push_notifications.sql` y `V4__notificacion_historial.sql` | `src/main/resources/db/migration/` |
 | Datos de ejemplo | `DatosSemilla` (ficticios, solo si no hay proyectos) | `config/DatosSemilla.java` |
 
 ### 4.1 Flujo de autenticación (real)
@@ -279,13 +303,27 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
 3. `Rol.principal(groups)` define el rol (fuente de verdad = Cognito). Sin grupo válido → `403`.
 4. Se crea/actualiza el perfil local por `cognitoSub` (con compensación por `username`); usuario
    desactivado → `403`. La respuesta es `{token, usuario:{id, username, nombre, rol}}`.
-5. En cada petición posterior, `SecurityConfiguration` valida el JWT Bearer:
-   `NimbusJwtDecoder` con JWKS del issuer, validación de issuer + timestamp, `token_use=access` y
-   `client_id`. Los grupos `cognito:groups` se convierten en autoridades `ROLE_<GRUPO>`.
-6. `hasRole(...)` aplica el RBAC (ej. `/api/usuarios/**` → `ADMINISTRADOR`;
-   `/api/reportes/**` y métricas → `COORDINADOR` o `ADMINISTRADOR`).
+5. En cada petición posterior se valida el JWT Bearer (`SecurityConfiguration#jwtDecoder`):
+   `NimbusJwtDecoder` verifica la firma con el JWKS del User Pool y `ValidadorTokenCognito` aplica dos
+   pasos: **(a) local**: issuer, vigencia temporal, `token_use=access` y `client_id`; **(b) remoto**,
+   solo si (a) pasa: `VerificacionTokenService` pregunta a Cognito con `GetUser`
+   (`CognitoService.tokenVigente`) si el token sigue vigente. La respuesta positiva se guarda en caché
+   por `jti` durante `syncpass.seguridad.cache-validacion-cognito-segundos` (60 s por defecto; 0 =
+   preguntar siempre), nunca más allá de la expiración del token. Si Cognito responde `NotAuthorized`
+   (token revocado, expirado o usuario desactivado) o no responde, la petición recibe 401 (falla
+   cerrada). Los grupos `cognito:groups` se convierten en autoridades `ROLE_<GRUPO>`.
+6. `hasRole(...)` aplica el RBAC (ej. `/api/usuarios/**`, `/api/notifications/manual` e `/historial` →
+   `ADMINISTRADOR`; escritura en `/api/cursos/**`, incluidos sus eventos, `/api/reportes/**` y métricas →
+   `COORDINADOR` o `ADMINISTRADOR`).
 7. Errores 401/403 se serializan como `{"error":"..."}` (`entradaNoAutenticada`,
-   `accesoDenegado`). La sesión es `STATELESS`, CSRF desactivado.
+   `accesoDenegado`); el 403 dice "Acceso restringido: se requiere rol ADMINISTRADOR" en
+   `/api/usuarios` y `/api/notifications`, y "…rol COORDINADOR" en el resto. La sesión es `STATELESS`,
+   CSRF desactivado.
+8. **Cierre de sesión:** `POST /api/auth/logout` (autenticado) → `SesionService` →
+   `CognitoService.cerrarSesionGlobal` (`GlobalSignOut`, revoca todos los tokens del usuario) y se borra
+   ese token de la caché → 204; desde la petición siguiente el token responde 401. Si Cognito no
+   responde → 502. La app Android llama a este endpoint; la web usa `signOut({ global: true })` de
+   Amplify, que también hace `GlobalSignOut`.
 
 ### 4.2 Flujo offline e idempotencia (real)
 
@@ -301,12 +339,16 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
    |---|---|
    | `uuid` ya recibido | `duplicados` → reintento seguro |
    | Mismo evento + participante con otro `uuid` | `duplicados`; se conserva la marca **más temprana** |
-   | Evento inexistente / campos inválidos / enum inválido / coordenadas fuera de rango | `rechazados` con motivo |
+   | Evento inexistente / campos inválidos / enum inválido / coordenadas fuera de rango / solo latitud o solo longitud | `rechazados` con motivo |
    | Participante desconocido (inscripción en sitio `W-…`) | se crea con alias `Inscrito en sitio` |
    | Registro válido | `aceptados` |
 
 5. `RegistradoPor` se toma del usuario autenticado (`usuarioService.idLocal(sub)`) cuando el lote no
-   lo especifica; la latitud/longitud/distancia se validan y la distancia debe ser finita.
+   lo especifica. **Ubicación:** con latitud y longitud, el servidor calcula la distancia al recinto
+   del evento (`Geolocalizacion.distanciaMetros`, Haversine) y fija `estadoValidacion`: `VALIDO` si es
+   ≤ `radioMetros`, `FUERA_DE_RADIO` si es mayor; sin coordenadas queda `SIN_UBICACION` y sin distancia.
+   La distancia y el estado enviados por el teléfono solo se validan (distancia ≥ 0 y finita, enum
+   válido) y luego se reemplazan.
 6. La respuesta `ResultadoSyncResponse` devuelve `aceptados`, `duplicados`, `rechazados` y `serverTime`.
    La app marca como sincronizados tanto `aceptados` como `duplicados`, evitando reenvíos infinitos.
 
@@ -320,13 +362,24 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
   sección 1.1 son documentales.
 - **Idempotencia por `uuid` + deduplicación por evento/participante:** base de la sincronización
   offline segura ante reintentos.
+- **El servidor decide la validez de la ubicación:** de la marca solo se usan las coordenadas; la
+  distancia y el estado se recalculan contra el recinto guardado en el evento, así el cliente no puede
+  declarar `VALIDO` una marca cuyas coordenadas quedan fuera del radio (las coordenadas siguen siendo
+  las que informa el teléfono).
+- **Cada token se confirma con Cognito:** la validación local de firma y expiración no detecta un
+  token revocado ni un usuario desactivado; `GetUser` sí. Para no llamar a Cognito en cada petición, el
+  resultado positivo se guarda en caché (60 s por defecto), lo que deja una ventana de hasta ese tiempo
+  para un usuario desactivado; tras un logout la caché se borra al instante. Si Cognito no responde se
+  rechaza el token (se prefiere disponibilidad menor a aceptar tokens revocados).
+- **Logout global:** `GlobalSignOut` revoca todos los tokens del usuario, no solo el del dispositivo
+  que cierra sesión.
 - **Secretos fuera del repositorio:** Parameter Store en EC2; variables de entorno en local
   (`.env.example` es solo referencia y no lo carga Spring).
-- **Notificaciones fuera del alcance principal:** código de token/manual/scheduler presente pero con
-  historial vacío, FCM sin credenciales de producción y E2E pendiente; ver `ALCANCE.md`.
+- **Notificaciones parciales:** token, envío manual, scheduler e historial persistido (V4) están en el
+  código; FCM sin credenciales de producción verificadas y E2E pendiente; ver `ALCANCE.md`.
 - **Verificación:** cobertura JaCoCo configurada en `pom.xml` (`prepare-agent` → `report` en `test` →
-  `check` en `verify`, mínimo 30% de líneas). Reporte: `target/site/jacoco/index.html` y
-  `target/site/jacoco/jacoco.xml`.
+  `check` en `verify`, mínimo 50 % de líneas; el build falla por debajo). Reporte:
+  `target/site/jacoco/index.html` y `target/site/jacoco/jacoco.xml`.
 
 > Documentos relacionados: [`ALCANCE.md`](ALCANCE.md),
 > [`PROGRESO_DESARROLLO.md`](PROGRESO_DESARROLLO.md),

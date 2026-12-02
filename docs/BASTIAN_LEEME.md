@@ -2,7 +2,7 @@
 
 > Documento para Bastian (y quien continúe el proyecto).  
 > Repositorio: `monolito_backend_syncpass` (backend Spring Boot).  
-> Última actualización: 2026-11-19.
+> Última actualización: 2026-12-02.
 
 ---
 
@@ -24,7 +24,7 @@ Perfiles: **Estudiante**, **Docente**, **Voluntario**, **Administrador** (opcion
 
 - **Backend:** Spring Boot 4.1.1, Java 21, Maven.
 - **BBDD:** PostgreSQL (Supabase, Session Pooler) + Flyway (4 migraciones: V1 roles/usuarios, V2 dominio, V3 notificaciones, V4 historial de notificaciones).
-- **Auth:** AWS Cognito (Resource Server, JWT, grupos → roles).
+- **Auth:** AWS Cognito (Resource Server, JWT, grupos → roles; cada token se confirma con `GetUser` y el logout hace `GlobalSignOut`).
 - **Despliegue:** AWS EC2 (scripts en `deploy/`), nginx como reverse proxy, Parameter Store para secretos.
 - **Push:** Firebase Cloud Messaging (parcial) + ntfy (SSE).
 - **Frontend:** React + TypeScript + Vite + Wouter + Tailwind (repo separado: `fullstack2-proyecto-kt`).
@@ -35,21 +35,24 @@ Perfiles: **Estudiante**, **Docente**, **Voluntario**, **Administrador** (opcion
 ## 3. Estado actual (lo que YA está hecho)
 
 ### Código
-- ✅ 25 endpoints REST (`/api/auth/*`, `/api/sync/*`, `/api/cursos`, `/api/usuarios`, `/api/eventos`, `/api/reportes`, `/api/notifications`, `/api/health`).
-- ✅ Autenticación Cognito real (login, registro, confirmación, reenvío de código).
+- ✅ 29 endpoints REST en 10 controladores (`/api/auth/*`, `/api/me`, `/api/sync/*`, `/api/cursos` y `/api/cursos/{cursoId}/eventos`, `/api/usuarios`, `/api/eventos`, `/api/reportes`, `/api/notifications`, `/api/health`).
+- ✅ Autenticación Cognito real (login, registro, confirmación, reenvío de código) y cierre de sesión `POST /api/auth/logout` (`GlobalSignOut`).
+- ✅ Cada token se confirma con Cognito (`GetUser`, caché de 60 s por defecto, falla cerrada): un token revocado o de usuario desactivado responde 401.
 - ✅ Sincronización offline idempotente (`SyncService`: catálogo, asistencias y encuestas por lotes de hasta 500, UUID, duplicados, rechazos individuales).
+- ✅ Eventos (sesiones) de cada curso con ubicación (latitud, longitud, radio 10..5000 m); los crean y editan ADMINISTRADOR y COORDINADOR.
+- ✅ Validación de ubicación en el servidor: distancia Haversine al recinto → `VALIDO` / `FUERA_DE_RADIO` / `SIN_UBICACION`.
 - ✅ Roles: `ADMINISTRADOR`, `COORDINADOR`, `VOLUNTARIO`, `BENEFICIARIO` (equivalencias documentadas; no roles literales `ESTUDIANTE`/`DOCENTE`).
 - ✅ CORS configurable por env var `CORS_ALLOWED_ORIGINS` (para front en Vercel).
 - ✅ Scripts de despliegue EC2 completos (`deploy/deploy.ps1`, `cognito-setup.ps1`, `parameter-store.ps1`, nginx, systemd, HTTPS).
 
 ### Tests
-- ✅ **69 tests JVM**, 0 fallos (integración Spring + H2 + Cognito simulado).
-- ✅ **JaCoCo 72,59 %** de cobertura de líneas (umbral 30 % cumplido).
+- ✅ **99 tests JVM** en 12 clases, 0 fallos (integración Spring + H2 + Cognito simulado).
+- ✅ **JaCoCo 72,8 %** de cobertura de líneas (1038/1425); `mvn verify` exige 50 % y falla por debajo.
 - ✅ Reporte en `target/site/jacoco/index.html`.
 
 ### Documentación
 - ✅ `docs/ARQUITECTURA.md` — C1 (contexto), C2 (contenedores real: sin API Gateway), C3 (MVVM).
-- ✅ `docs/ALCANCE.md` — RF-01…RF-21, RNF-01…RNF-12, casos de uso, matriz RF→endpoint→servicio→test, equivalencia de roles, backlog.
+- ✅ `docs/ALCANCE.md` — RF-01…RF-24, RNF-01…RNF-13, casos de uso CU-01…CU-14, matriz RF→endpoint→servicio→test, equivalencia de roles, backlog.
 - ✅ `docs/API_CONTRACT_NOTIFICACIONES.md` — contrato FCM.
 - ✅ `docs/PROMPT_MOVIL_CURSOS.md`, `PROMPT_WEB_CURSOS.md`, `PROMPT_MOVIL_NOTIFICACIONES.md`, `PROMPT_WEB_NOTIFICACIONES.md` — guías de integración.
 - ✅ `README.md`, `pasos.md`, `docs/PROGRESO_DESARROLLO.md` — estado y procedimiento operativo.
@@ -61,8 +64,8 @@ Perfiles: **Estudiante**, **Docente**, **Voluntario**, **Administrador** (opcion
 > **Estado actualizado al 19-11-2026 (noche): ver [`PENDIENTES.md`](./PENDIENTES.md)**, con lo que falta para cerrar la entrega, los pasos y su responsable.
 
 ### 🔴 Alta prioridad (bloquea la nota o la defensa)
-1. **Verificación real de Supabase + EC2 + Cognito + E2E** — el código está listo pero **no se ha probado en vivo**. Hay que desplegar y capturar evidencia (health check, login real, sync de un lote, screenshot de Supabase).
-2. **Commit/push del trabajo pendiente** — hay 11 archivos modificados + 21 untracked (cursos, FCM, V3, tests). Si se despliega desde Git sin commitear, no se reproducen. *(Ya se hizo commit en la iteración anterior.)*
+1. **Verificación real de Supabase + EC2 + Cognito + E2E** — ✅ hecha el 20-11-2026 (ver `PENDIENTES.md` §1). Falta repetirla con lo agregado después: V4, eventos con ubicación, validación por GPS, `GetUser` y logout (`PENDIENTES.md`, ítem 10).
+2. **Commit/push del trabajo pendiente** — ✅ el trabajo de esa iteración ya está commiteado.
 
 ### 🟡 Media prioridad
 3. **Notificaciones** - ✅ historial persiste y devuelve registros reales. Scheduler corregido (dedup por evento+tipo, ventanas no solapadas). FCM soporta credenciales via env var. Sin credenciales, log warning + retorna false.
@@ -73,7 +76,7 @@ Perfiles: **Estudiante**, **Docente**, **Voluntario**, **Administrador** (opcion
 ### 🟢 Baja prioridad / mejoras
 7. **API Gateway** — opcional en la rúbrica; hoy nginx cumple el rol.
 8. **Cursos finalizados vs catálogo** — `CatalogoService` filtra proyectos finalizados pero carga todos los eventos/inscripciones (pueden quedar huérfanos).
-9. **Script Cognito setup** — `cognito-setup.ps1` crea el pool con alta solo por admin, incompatible con autoregistro público.
+9. **Script Cognito setup** — ✅ resuelto: `cognito-setup.ps1` aplica `AllowAdminCreateUserOnly=false`, compatible con el autoregistro público.
 10. **Renombrar paquete** `com.backendapp.demo` (cosmético, no necesario).
 
 ---
@@ -123,19 +126,21 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 
 ## 6. Endpoints REST (resumen)
 
-### Auth (públicos)
+### Auth (públicos, salvo logout)
 - `POST /api/auth/login` — login contra Cognito, devuelve access token + perfil.
 - `POST /api/auth/registro` — registro público (rol `BENEFICIARIO`).
 - `POST /api/auth/registro/confirmar` — confirma código.
 - `POST /api/auth/registro/reenviar-codigo` — reenvía código.
+- `POST /api/auth/logout` — autenticado; revoca los tokens en Cognito (204; 502 si Cognito no responde).
 
 ### Sync (autenticado)
 - `GET /api/sync/catalogo` — descarga catálogo para offline.
 - `POST /api/sync/asistencias` — sube hasta 500 marcas (idempotente).
 - `POST /api/sync/encuestas` — sube hasta 500 encuestas.
 
-### Cursos (autenticado; escritura solo admin)
-- `GET /api/cursos`, `GET /api/cursos/{id}`, `POST`, `PUT`, `PATCH /desactivar`.
+### Cursos (autenticado; escritura ADMINISTRADOR o COORDINADOR)
+- `GET /api/cursos`, `GET /api/cursos/{id}`, `POST`, `PUT`, `PATCH /desactivar`; `GET /api/cursos/recientes` es público.
+- Eventos del curso: `GET /api/cursos/{cursoId}/eventos`, `POST /api/cursos/{cursoId}/eventos`, `PUT /api/cursos/{cursoId}/eventos/{eventoId}`.
 
 ### Usuarios (solo admin)
 - `GET /api/usuarios`, `GET /api/usuarios/{id}`, `POST`, `PATCH /{id}/activo`.
@@ -144,7 +149,7 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 - `GET /api/eventos/{id}/metricas`, `GET /api/reportes/resumen`, `GET /api/reportes/asistencias.csv`.
 
 ### Notificaciones (historial implementado, FCM pendiente de credenciales)
-- `POST /api/notifications/token`, `POST /api/notifications/manual`, `GET /api/notifications/historial` (devuelve `[]`).
+- `POST /api/notifications/token`, `POST /api/notifications/manual`, `GET /api/notifications/historial` (envíos guardados en `notificacion_historial`).
 
 ### Health
 - `GET /api/health` (público), `GET /actuator/health`.
@@ -171,7 +176,7 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 - `V3__add_push_notifications.sql` - dispositivos push (notificaciones).
 - `V4__notificacion_historial.sql` - historial de notificaciones enviadas.
 
-> **Importante:** no editar V1/V2/V3 si ya se aplicaron en producción. Usar V4+ para cambios nuevos. El rollback del JAR no revierte Flyway.
+> **Importante:** no editar V1 a V4 si ya se aplicaron en producción. Usar V5+ para cambios nuevos. El rollback del JAR no revierte Flyway. Los eventos con ubicación no necesitaron migración: `latitud`, `longitud` y `radio_metros` ya estaban en V2.
 
 ---
 
@@ -186,11 +191,11 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 ## 10. Próximos pasos sugeridos para Bastian
 
 1. **Clonar y correr localmente** (sección 5).
-2. **Verificar Supabase:** confirmar que V1/V2/V3 están aplicadas.
+2. **Verificar Supabase:** confirmar que V1 a V4 están aplicadas (V4 no está verificada).
 3. **Desplegar en EC2** con `deploy/deploy.ps1` y capturar evidencia (health, login, sync).
 4. **Configurar `CORS_ALLOWED_ORIGINS`** con el dominio de Vercel.
 5. **Probar el flujo completo** desde el front en Vercel → backend EC2 → Supabase.
-6. **(Opcional)** Implementar notificaciones completas (historial, dedup, FCM).
+6. **(Opcional)** Completar notificaciones: historial y deduplicación ya están; faltan credenciales FCM de producción, tests e integración FCM en la app.
 7. **(Opcional)** Agregar refresh de token.
 
 ---
@@ -198,9 +203,9 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 ## 11. Notas importantes
 
 - **Secretos:** nunca commitear `.env` ni credenciales. El `.gitignore` ya protege `.env`, `*.pem`, `*.key`, etc. El `.env.example` es la plantilla.
-- **Cobertura:** 69 tests, 72,59 % de líneas (JaCoCo). Reporte en `target/site/jacoco/index.html`.
+- **Cobertura:** 99 tests, 72,8 % de líneas (JaCoCo; mínimo exigido 50 %). Reporte en `target/site/jacoco/index.html`.
 - **No hay API Gateway desplegado:** nginx actúa como reverse proxy. API Gateway es opcional en la rúbrica.
-- **No hay geolocalización** en la app móvil (backlog).
+- **Geolocalización:** la app móvil toma la ubicación del GPS (`LocationManagerCompat`) y el backend recalcula la distancia al recinto del evento; el recinto se fija en el panel web sobre un mapa de OpenStreetMap.
 - **Datos semilla:** `SYNCPASS_DATOS_SEMILLA=true` por defecto; desactivar en producción.
 
 ---

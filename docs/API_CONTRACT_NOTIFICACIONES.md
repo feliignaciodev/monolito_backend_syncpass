@@ -3,10 +3,10 @@
 > Documento de integración para **Web** (`fullstack2-proyecto-kt`) y **Móvil** (`syncpass-movil`).
 > Generado a partir del backend implementado en `monolito_backend_syncpass`.
 >
-> ⚠️ **Alcance parcial / backlog:** el registro de token y el envío manual están implementados en
-> código, pero **no hay credenciales FCM de producción ni validación E2E**. El historial
-> (`GET /api/notifications/historial`) **devuelve `[]`**: no está implementada la tabla de historial.
-> Las notificaciones están fuera del alcance principal; ver `ALCANCE.md` §8. No rehacer notificaciones.
+> ⚠️ **Alcance parcial:** el registro de token, el envío manual y el historial están implementados en
+> código, pero **no hay credenciales FCM de producción verificadas ni validación E2E**. El historial
+> (`GET /api/notifications/historial`) devuelve los envíos guardados en `notificacion_historial`
+> (Flyway V4). Ver `ALCANCE.md` §8. No rehacer notificaciones.
 
 ---
 
@@ -81,12 +81,23 @@
 
 ### 2.3. `GET /api/notifications/historial`
 
-**Response 200 OK:**
+**Response 200 OK** (record `HistorialItem` de `NotificationController`, del más reciente al más antiguo):
 ```json
-[]
+[
+  {
+    "id": 1,
+    "titulo": "Recordatorio importante",
+    "cuerpo": "El evento 'Campaña de limpieza' comienza mañana a las 8:00 AM.",
+    "roles": ["VOLUNTARIO", "COORDINADOR"],
+    "enviadoEn": "2025-11-13T22:00:00",
+    "dispositivosEnviados": 3
+  }
+]
 ```
 
-> ⚠️ Actualmente devuelve un array vacío. La tabla de historial se implementará en una futura iteración.
+> Cada envío manual y cada recordatorio del scheduler se guarda en `notificacion_historial` (V4).
+> `roles` es `[]` cuando el envío fue a todos; `dispositivosEnviados` cuenta solo los envíos aceptados
+> por FCM (0 si FCM no está configurado).
 
 ---
 
@@ -113,42 +124,46 @@ El backend envía notificaciones mediante Firebase Admin SDK con esta estructura
   "message": {
     "token": "<fcm_token>",
     "notification": {
-      "title": "Recordatorio de evento",
-      "body": "El evento 'X' comienza en 1 hora"
+      "title": "Recordatorio: Taller de reciclaje",
+      "body": "El evento comienza en 1 hora. ¡Prepárate para asistir! Recinto: Sede UV 12"
     },
     "data": {
-      "tipo": "recordatorio",
+      "tipo": "recordatorio_1h",
       "evento_id": "123"
     }
   }
 }
 ```
 
-**Valores de `tipo`:**
+**Valores de `tipo` en `data`:**
 | Valor | Descripción |
 |-------|-------------|
-| `recordatorio` | Recordatorio automático (1 hora o 1 día antes del evento) |
-| `inscripcion_aprobada` | La inscripción del usuario fue aprobada |
-| `inscripcion_rechazada` | La inscripción del usuario fue rechazada |
-| `inscripcion_pendiente` | La inscripción del usuario está pendiente |
-| `manual` | Notificación enviada manualmente por un administrador |
+| `recordatorio_1h` | Recordatorio automático: el evento empieza dentro de 1 hora |
+| `recordatorio_1d` | Recordatorio automático: el evento empieza entre 1 hora y 1 día |
+| `inscripcion_cambiada` | Cambio de estado de una inscripción (hoy no se dispara; ver §4) |
+
+El envío manual (`POST /api/notifications/manual`) usa la notificación simple (§3.1), sin `data`; en el
+historial queda con tipo `manual`.
 
 ---
 
 ## 4. Notificaciones automáticas (Scheduler)
 
-El backend ejecuta automáticamente las siguientes tareas:
+El backend ejecuta automáticamente las siguientes tareas (`NotificationScheduler`):
 
 | Frecuencia | Acción |
 |------------|--------|
-| Cada 15 minutos | Buscar eventos que comienzan en **1 hora** y enviar recordatorio a todos los participantes inscritos |
-| Cada 15 minutos | Buscar eventos que comienzan en **1 día** y enviar recordatorio a todos los participantes inscritos |
+| Cada 15 minutos | Buscar eventos que comienzan dentro de **1 hora** y enviar `recordatorio_1h` a **todos los dispositivos activos** |
+| Cada 15 minutos | Buscar eventos que comienzan entre **1 hora y 1 día** y enviar `recordatorio_1d` a **todos los dispositivos activos** |
+
+Cada tipo de recordatorio se envía una sola vez por evento (se consulta `notificacion_historial`). El
+envío no se filtra por inscritos: la lista de inscritos solo se usa en el log.
 
 ### Eventos Spring (disparadores automáticos)
 
 | Evento | Disparador | Notificación |
 |--------|-----------|--------------|
-| `InscripcionStateChangedEvent` | Al cambiar el estado de una inscripción (`APROBADA`, `RECHAZADA`, `PENDIENTE`) | Se envía al participante afectado |
+| `InscripcionStateChangedEvent` | Cambio de estado de una inscripción (`INSCRITO`, `LISTA_ESPERA`, `CANCELADO`) | `NotificationEventListener` envía `inscripcion_cambiada` a todos los dispositivos activos. **Hoy ningún código publica este evento**, así que no se dispara. |
 
 ---
 
