@@ -174,3 +174,7 @@ Una vez instalado, el backend se ejecuta como servicio `systemd`; no necesitas a
 - **Móvil:** [syncpass-movil](https://github.com/feliignaciodev/syncpass-movil) — Kotlin + Compose.
 - **Producción API:** `https://syncpass.duckdns.org` (EC2, Ubuntu 26.04, nginx + HTTPS).
 - **Producción Front:** `https://fullstack2-proyecto-kt.vercel.app` (Vercel, rewrites `/api/*` → EC2).
+
+## Flujo de ramas (GitFlow)
+
+`main` (producción) + `develop` + `feature/*` + `release/*` + `hotfix/*`; commits semánticos atómicos; **al final todo va a `main`** (`main == develop == origin/*`, working tree limpio). Sin secretos. Detalle: [`docs/GITFLOW.md`](docs/GITFLOW.md).
