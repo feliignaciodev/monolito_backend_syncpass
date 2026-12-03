@@ -15,7 +15,7 @@
 | Supabase | ✅ **VERIFICADO.** Conexión OK (Session Pooler, región us-east-2). Flyway: V1, V2, V3 aplicadas. Login real y sync E2E comprobados |
 | Cambios posteriores (al 02-12) | En `main` del backend: historial de notificaciones (V4) y escritura de cursos para COORDINADOR. En las ramas `3-geolocalizacion` (backend), `2-geolocalizacion` (web) y `1-geolocalizacion` (móvil): eventos de curso con ubicación, validación de ubicación en el servidor, GPS en la app, verificación del token con Cognito (`GetUser`) y logout. **Sin verificar** en la nube |
 
-Pruebas: backend 99 / 72,8 % líneas (JaCoCo, 02-12-2026) — web 168 / 82,8 % líneas (Vitest) y móvil 193 / 74,7 % líneas (JaCoCo), medidas el 02-12-2026 en las ramas `2-geolocalizacion` y `1-geolocalizacion`; las tres exigen un mínimo de 50 %.
+Pruebas (corte 03-12-2026, ya en `main` de los tres repos): backend 125 / 80,6 % líneas (JaCoCo) — web 177 / 95,19 % líneas y 89,97 % ramas (Vitest) — móvil 197 / 80,6 % líneas (JaCoCo). Los tres exigen un mínimo de 80 %.
 
 ---
 

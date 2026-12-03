@@ -46,8 +46,8 @@ Perfiles: **Estudiante**, **Docente**, **Voluntario**, **Administrador** (opcion
 - ✅ Scripts de despliegue EC2 completos (`deploy/deploy.ps1`, `cognito-setup.ps1`, `parameter-store.ps1`, nginx, systemd, HTTPS).
 
 ### Tests
-- ✅ **99 tests JVM** en 12 clases, 0 fallos (integración Spring + H2 + Cognito simulado).
-- ✅ **JaCoCo 72,8 %** de cobertura de líneas (1038/1425); `mvn verify` exige 50 % y falla por debajo.
+- ✅ **125 tests JVM** en 13 clases, 0 fallos (integración Spring + H2 + Cognito simulado).
+- ✅ **JaCoCo 80,6 %** de cobertura de líneas (1148/1425); `mvn verify` exige 80 % y falla por debajo.
 - ✅ Reporte en `target/site/jacoco/index.html`.
 
 ### Documentación
@@ -203,7 +203,7 @@ Por defecto `application.properties` apunta a PostgreSQL local (`localhost:5432`
 ## 11. Notas importantes
 
 - **Secretos:** nunca commitear `.env` ni credenciales. El `.gitignore` ya protege `.env`, `*.pem`, `*.key`, etc. El `.env.example` es la plantilla.
-- **Cobertura:** 99 tests, 72,8 % de líneas (JaCoCo; mínimo exigido 50 %). Reporte en `target/site/jacoco/index.html`.
+- **Cobertura:** 125 tests, 80,6 % de líneas (JaCoCo; mínimo exigido 80 %). Reporte en `target/site/jacoco/index.html`.
 - **No hay API Gateway desplegado:** nginx actúa como reverse proxy. API Gateway es opcional en la rúbrica.
 - **Geolocalización:** la app móvil toma la ubicación del GPS (`LocationManagerCompat`) y el backend recalcula la distancia al recinto del evento; el recinto se fija en el panel web sobre un mapa de OpenStreetMap.
 - **Datos semilla:** `SYNCPASS_DATOS_SEMILLA=true` por defecto; desactivar en producción.

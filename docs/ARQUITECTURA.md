@@ -161,7 +161,7 @@ flowchart TB
 | Capacidad | Estado honesto |
 |---|---|
 | Código Spring Boot, contrato REST, reglas de seguridad | **Código** |
-| 99 tests, 0 fallos, JaCoCo ≥ 50 % exigido (72,8 % líneas) | **Tests H2** (Cognito simulado; sin AWS/Supabase reales) |
+| 125 tests, 0 fallos, JaCoCo ≥ 80 % exigido (80,6 % líneas) | **Tests H2** (Cognito simulado; sin AWS/Supabase reales) |
 | Scripts EC2 / nginx / HTTPS / Parameter Store / IAM | **Nube (verificada 20-11-2026)** |
 | Login móvil con cuenta real | **E2E Android** (registrado el 20-11-2026; no reproducido en esta revisión) |
 | Catálogo + sync desde la app | **E2E Android** (registrado el 20-11-2026 en el README y `PENDIENTES.md` §1.4; no reproducido) |

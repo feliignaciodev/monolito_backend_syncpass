@@ -53,7 +53,7 @@
 | RNF-06 | Idempotencia y atomicidad por lote (`@Transactional` en `SyncService`); un registro inválido no invalida el lote. |
 | RNF-07 | Límites de validación: lotes ≤500; uuid ≤64; participanteId ≤40; dispositivoId ≤100; comentario ≤500; latitud [-90,90], longitud [-180,180] y ambas juntas o ninguna; distancia ≥0 y finita; satisfacción/utilidad 1..5. Eventos (`EventoRequest`): nombre y recinto ≤150, dirección ≤200, `fechaHora` >0 (ms epoch), cupos 1..10000, quórum 0..cupos, radio 10..5000 m. |
 | RNF-08 | Seguridad de transporte y secretos: HTTPS terminado en nginx; secretos en Parameter Store o variables de entorno; **nunca** en Git (`.env.example` es solo plantilla). |
-| RNF-09 | Cobertura mínima del 50 % de líneas, comprobada por JaCoCo en `mvn verify` (el build falla bajo ese umbral); reporte en `target/site/jacoco/index.html`. |
+| RNF-09 | Cobertura mínima del 80 % de líneas, comprobada por JaCoCo en `mvn verify` (el build falla bajo ese umbral); reporte en `target/site/jacoco/index.html`. |
 | RNF-10 | Logs sin contraseñas ni tokens; datos semilla 100 % ficticios y solo si la base está vacía de proyectos. |
 | RNF-11 | Observabilidad: `/actuator/health` y `/api/health`; journald/systemd en EC2. |
 | RNF-12 | Independencia de servicios externos en tests: H2 + Cognito simulado; las pruebas no contactan AWS ni Supabase. |
@@ -287,8 +287,8 @@ RNF-13 (verificación del token con Cognito) se implementa en `ValidadorTokenCog
 `VerificacionTokenService` y se prueba en `ValidacionTokenCognitoTest` y `VerificacionTokenServiceTest`
 (cliente de Cognito simulado).
 
-**Cobertura:** 99 tests en 12 clases, 0 fallos; JaCoCo 72,8 % de líneas (1038/1425) y 59,0 % de
-ramas; `mvn verify` exige ≥ 50 % de líneas. Reporte en `target/site/jacoco/index.html` y
+**Cobertura (03-12-2026):** 125 tests en 13 clases, 0 fallos; JaCoCo 80,6 % de líneas (1148/1425) y 64,2 % de
+ramas; `mvn verify` exige ≥ 80 % de líneas. Reporte en `target/site/jacoco/index.html` y
 `target/site/jacoco/jacoco.xml`.
 
 ---

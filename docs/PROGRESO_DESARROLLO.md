@@ -373,7 +373,7 @@ lo agregado después no tiene prueba E2E.
 
 ### Testing y cobertura (EVA-3 §1.2.C)
 
-- [x] **Reporte JaCoCo** — `jacoco-maven-plugin` 0.8.16 en `pom.xml`: `prepare-agent`, `report` en `test` y `check` en `verify` (mínimo 0.50 de líneas; el build falla por debajo). Resultado real (02-12-2026): **72,8 %** (1038 cubiertas / 1425) y 59,0 % de ramas. Reporte: `target/site/jacoco/index.html` y `target/site/jacoco/jacoco.xml`.
+- [x] **Reporte JaCoCo** — `jacoco-maven-plugin` 0.8.16 en `pom.xml`: `prepare-agent`, `report` en `test` y `check` en `verify` (mínimo 0.80 de líneas; el build falla por debajo). Resultado real (03-12-2026): **80,6 %** (1148 cubiertas / 1425) y 64,2 % de ramas. Reporte: `target/site/jacoco/index.html` y `target/site/jacoco/jacoco.xml`.
 - [ ] **Pruebas de notificaciones** — Backlog (alcance parcial; no rehacer notificaciones).
 
 ### Despliegue (EVA-3 §1.1.A)
@@ -401,10 +401,10 @@ Las siguientes entidades podrían necesitar mantenedores CRUD similares al de cu
 # Compilar el proyecto
 .\mvnw.cmd clean compile -DskipTests
 
-# Ejecutar todas las pruebas (99) y generar el reporte JaCoCo
+# Ejecutar todas las pruebas (125) y generar el reporte JaCoCo
 .\mvnw.cmd clean test
 
-# Ejecutar pruebas + verificar cobertura mínima del 50 % de líneas
+# Ejecutar pruebas + verificar cobertura mínima del 80 % de líneas
 .\mvnw.cmd verify
 
 # Ejecutar pruebas específicas
