@@ -60,11 +60,16 @@ git checkout develop && git merge --no-ff hotfix/<descripcion> && git push origi
 
 GitFlow no requiere nube. Si **EC2 está apagada**, **Supabase pausado** y **Vercel pausado**, los commits/merges funcionan igual; el redespliegue del backend se hace al levantar la instancia (ver `README`/`PENDIENTES`). No se afirma producción sin verificarla.
 
-## Ramas ya mergeadas (candidatas a borrado, no se tocan sin confirmar)
+## Limpieza de ramas
 
-- Android: `origin/1-geolocalizacion`, `origin/desarrollo`.
-- Backend: `origin/3-geolocalizacion`, `origin/feature/dominio-cognito-deploy`, `origin/feature/registro-cognito`, `origin/feature/registro-telefono`, `origin/wip/api-gateway`, `origin/desarrollo`.
-- Frontend: `origin/2-geolocalizacion`, `origin/clase-6-10`, `origin/clase-9-10`, `origin/desarrollo`.
+Confirmado por el usuario. Se borraron en `origin` las ramas totalmente mergeadas en `main`. No se tocaron `main`, `develop`, `origin/HEAD`, ni ramas sin mergear.
+
+Estado actual:
+- Android: `origin/main`, `origin/develop`.
+- Backend: `origin/main`, `origin/develop`, `origin/wip/api-gateway` (NO mergeada; conservada).
+- Frontend: `origin/main`, `origin/develop`, `origin/clase-9-10` (NO mergeada; conservada).
+
+`origin/wip/api-gateway` y `origin/clase-9-10` no se borran porque tienen commits no integrados en `main`.
 
 ## Nota de implementación
 
