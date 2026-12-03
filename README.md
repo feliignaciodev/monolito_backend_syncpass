@@ -26,45 +26,17 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 
 ### Existe en el código
 
-- Validación JWT de firma, emisor, expiración, `token_use=access` y `client_id`; luego se pregunta a Cognito (`GetUser`) si el token sigue vigente, con caché de 60 s por defecto y rechazo si Cognito no responde. Grupos `cognito:groups` → `ROLE_<GRUPO>`.
+- Validación JWT de firma, emisor, expiración, `token_use=access` y `client_id`; grupos `cognito:groups` → `ROLE_<GRUPO>`.
 - `POST /api/auth/login` con `{username, password}` → `{token, usuario:{id, username, nombre, rol}}` (token = access token de Cognito).
-- `POST /api/auth/logout` (autenticado) → `GlobalSignOut` en Cognito, 204; el token deja de servir desde la petición siguiente.
 - Dominio completo: proyectos, eventos, participantes, inscripciones, asistencias y encuestas.
-- Eventos (sesiones) de cada curso con la ubicación del recinto (latitud, longitud y radio), que crean y editan ADMINISTRADOR y COORDINADOR.
-- Sincronización offline: catálogo y subida por lotes idempotente (uuid, marca más temprana, inscritos en sitio `W-...`), con distancia y estado de ubicación recalculados en el servidor.
+- Sincronización offline: catálogo y subida por lotes idempotente (uuid, marca más temprana, inscritos en sitio `W-...`).
 - Métricas por evento, resumen por proyecto y CSV para coordinador/administrador.
 - Gestión de usuarios (Cognito + perfil local) solo para administrador, con compensación si falla la base.
-- Errores siempre `{"error": "mensaje"}` (400/401/403/404/405/409/415/429/500/502/503 según el caso).
+- Errores siempre `{"error": "mensaje"}` (400/401/403/404/409/502).
 - Datos semilla 100 % ficticios (3 proyectos, 6 eventos, 42 participantes) si la base no tiene proyectos.
-- **99 pruebas automáticas** en 12 clases (H2 + Cognito simulado; no prueban conectividad cloud).
-- **Cobertura JaCoCo 72,8 %** de líneas (1038/1425) y 59,0 % de ramas; `mvn verify` exige al menos 50 % de líneas: `target/site/jacoco/index.html`.
-- Notificaciones push: **historial persistido** (`notificacion_historial` + V4). `NotificationController.historial()` devuelve registros reales. Scheduler corregido (dedup por evento+tipo, ventanas no solapadas). FCM sin credenciales de producción (log warning + retorna false). Envío manual a roles o a todos.
-
-### Endpoints
-
-| Método | Ruta | Acceso |
-|---|---|---|
-| GET | `/api/health`, `/actuator/health` | público |
-| POST | `/api/auth/login` | público |
-| POST | `/api/auth/registro` (`{nombre, email, telefono, password}` → 201; `telefono` en formato E.164, ej. `+56912345678`), `/api/auth/registro/confirmar` (`{email, codigo}` → 204), `/api/auth/registro/reenviar-codigo` (`{email}` → 204) | público |
-| POST | `/api/auth/logout` (→ 204; 502 si Cognito no responde) | autenticado |
-| GET | `/api/me` | autenticado |
-| GET | `/api/sync/catalogo` | autenticado |
-| POST | `/api/sync/asistencias`, `/api/sync/encuestas` | autenticado (lotes de max. 500) |
-| GET | `/api/cursos`, `/api/cursos/{id}`, `/api/cursos/recientes` | autenticado (recientes es público) |
-| POST/PUT/PATCH | `/api/cursos`, `/api/cursos/{id}`, `/api/cursos/{id}/desactivar` | ADMINISTRADOR, COORDINADOR |
-| GET | `/api/cursos/{cursoId}/eventos` (sesiones del curso con `latitud`, `longitud`, `radioMetros`) | autenticado |
-| POST/PUT | `/api/cursos/{cursoId}/eventos`, `/api/cursos/{cursoId}/eventos/{eventoId}` (nombre, `fechaHora` en ms epoch, cupos, quórum, recinto, dirección, latitud, longitud, radio 10..5000 m) | ADMINISTRADOR, COORDINADOR |
-| GET/POST/PATCH | `/api/usuarios`, `GET /api/usuarios/{id}`, `PATCH /api/usuarios/{id}/activo` | ADMINISTRADOR |
-| GET | `/api/eventos/{id}/metricas` | COORDINADOR, ADMINISTRADOR |
-| GET | `/api/reportes/resumen`, `/api/reportes/asistencias.csv` | COORDINADOR, ADMINISTRADOR |
-| POST/GET | `/api/notifications/token`, `/api/notifications/manual`, `/api/notifications/historial` | autenticado / ADMINISTRADOR |
-
-**Geolocalización de la asistencia.** Cada evento guarda la ubicación de su recinto (latitud, longitud y radio de 10 a 5000 m), que se define desde el panel web sobre un mapa de OpenStreetMap. La app móvil envía en cada marca las coordenadas del GPS (`LocationManagerCompat`), y el servidor recalcula la distancia (Haversine, `Geolocalizacion`) y el `estadoValidacion` contra el evento: `VALIDO` dentro del radio, `FUERA_DE_RADIO` fuera de él y `SIN_UBICACION` sin coordenadas. La distancia y el estado que calculó el teléfono no se guardan (el JSON igual debe traer un `estadoValidacion` válido). Latitud y longitud deben enviarse juntas; si llega solo una, la marca se rechaza.
-
-**Cierre de sesión y tokens revocados.** `POST /api/auth/logout` revoca en Cognito todos los tokens del usuario (`GlobalSignOut`). Como cada token se confirma con `GetUser`, un token revocado o de un usuario desactivado responde 401. La app Android llama a este endpoint al cerrar sesión; la web cierra con `signOut({ global: true })` de Amplify, que también hace `GlobalSignOut`.
-
-**Auto-registro (web SyncPass).** `POST /api/auth/registro` hace `SignUp` en Cognito, agrega el usuario al grupo `BENEFICIARIO` y guarda el perfil local; el rol nunca viene del cliente. Si falla la asignación del grupo o el guardado en la base, la cuenta se elimina de Cognito. La cuenta queda sin confirmar hasta que el usuario envía el código que le llega al email. Requiere un User Pool que use el **email como nombre de usuario**, con el auto-registro habilitado y los 4 grupos creados.
+- **69 pruebas automáticas** (H2 + Cognito simulado; no prueban conectividad cloud).
+- **Cobertura JaCoCo 72,6 %** de líneas (mínimo exigido 30 %): `target/site/jacoco/index.html`.
+- Notificaciones push: **historial persistido** (`notificacion_historial` + V4). `NotificationController.historial()` devuelve registros reales. Scheduler corregido (dedup por evento+tipo, ventanas no solapadas). FCM soporta credenciales via env var `FCM_CREDENTIALS_JSON` (base64 o JSON crudo) o archivo (`FCM_CREDENTIALS_PATH`). Sin credenciales, log warning + retorna false. Envío manual a roles o a todos.
 
 ### Estado real y verificación (20-11-2026)
 

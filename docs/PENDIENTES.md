@@ -58,6 +58,9 @@ Pruebas: backend 99 / 72,8 % líneas (JaCoCo, 02-12-2026) — web 168 / 82,8 % l
 2. **Refresh de token** — no hay endpoint `/api/auth/refresh`.
 3. **Roles literales `ESTUDIANTE`/`DOCENTE`** — si el docente los exige (cambio amplio).
 4. **Unificar sync con `SessionScreen`/`ClaseEntity`** — hoy el registro offline usa el catálogo remoto (Perfil), no las clases locales.
+2. **Refresh de token** — no hay endpoint `/api/auth/refresh`.
+3. **Roles literales `ESTUDIANTE`/`DOCENTE`** — si el docente los exige (cambio amplio).
+4. **Unificar sync con `SessionScreen`/`ClaseEntity`** — hoy el registro offline usa el catálogo remoto (Perfil), no las clases locales.
 
 ### Baja prioridad
 5. **Datos semilla** — `SYNCPASS_DATOS_SEMILLA=true` por defecto; desactivar en producción (ya configurado en Parameter Store).
