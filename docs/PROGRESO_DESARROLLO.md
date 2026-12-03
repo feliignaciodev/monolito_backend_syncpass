@@ -54,8 +54,8 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 | **ARQUITECTURA.md** (Diagramas C4) | ✅ Documentado | C1, C2 real (sin API Gateway desplegado) y C3 MVVM; trazabilidad a clases reales |
 | **ALCANCE.md** (Levantamiento funcional) | ✅ Documentado | RF/RNF numerados, casos de uso, flujos, matriz RF→endpoint→servicio→test y backlog |
 | Mockups UI/UX | 🛠️ Parcial | `syncpass.html` existe en `/docs`; trazabilidad de implementado vs. backlog en `ALCANCE.md` |
-| Unit Tests | ✅ Tests H2 | 12 clases de test concretas (+ `PruebaBase`), 99 pruebas, 0 fallos; Cognito simulado |
-| 30% Code Coverage | ✅ Cumplido | JaCoCo 0.8.16: 72,8 % de líneas (1038/1425), 59,0 % de ramas; `prepare-agent` + `report` (test) + `check` (verify, mín. 0.50 de líneas) |
+| Unit Tests | ✅ Tests H2 | 13 clases de test concretas (+ `PruebaBase`), 125 pruebas, 0 fallos; Cognito simulado |
+| 80% Code Coverage | ✅ Cumplido | JaCoCo 0.8.16: 80,6 % de líneas (1148/1425); `prepare-agent` + `report` (test) + `check` (verify, mín. 0.80 de líneas) |
 
 ---
 
@@ -315,7 +315,7 @@ SyncPass es una plataforma de gestión de eventos comunitarios con check-in por 
 | Eventos de curso con ubicación | ✅ Código + tests H2 | `EventoCursoTest.java` (8 pruebas) |
 | Validación de ubicación en el servidor | ✅ Código + tests H2 | `GeolocalizacionTest.java` (5), `SyncTest.java` |
 | Verificación del token con Cognito + logout | ✅ Código + tests H2 | `ValidacionTokenCognitoTest.java` (4), `VerificacionTokenServiceTest.java` (8), `AuthTest.java` |
-| **Total pruebas** | **99 pruebas, 0 fallos (tests H2)** | `.\mvnw.cmd verify` (02-12-2026) → BUILD SUCCESS; JaCoCo 72,8 % líneas (mínimo 50 %) |
+| **Total pruebas** | **125 pruebas, 0 fallos (tests H2)** | `.\mvnw.cmd verify` (03-12-2026) → BUILD SUCCESS; JaCoCo 80,6 % líneas (mínimo 80 %) |
 
 **Leyenda de estado (REPO-BE):** ✅ código + tests H2 · 🛠️ código/scripts listos, nube no verificada ·
 ⏳ parcial/backlog. Las pruebas usan H2 y Cognito simulado: **no** prueban conectividad con AWS ni Supabase.
@@ -441,4 +441,4 @@ de producción verificadas**. La caché de la verificación del token se ajusta 
 
 ---
 
-*Última actualización: 2026-12-02 (eventos con ubicación, validación de asistencia en el servidor, verificación del token con Cognito, logout; 99 pruebas, JaCoCo 72,8 %).*
+*Última actualización: 2026-12-03 (cobertura de CognitoService, umbral JaCoCo subido a 80 %; 125 pruebas, JaCoCo 80,6 %).*

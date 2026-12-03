@@ -34,8 +34,8 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 - Gestión de usuarios (Cognito + perfil local) solo para administrador, con compensación si falla la base.
 - Errores siempre `{"error": "mensaje"}` (400/401/403/404/409/502).
 - Datos semilla 100 % ficticios (3 proyectos, 6 eventos, 42 participantes) si la base no tiene proyectos.
-- **69 pruebas automáticas** (H2 + Cognito simulado; no prueban conectividad cloud).
-- **Cobertura JaCoCo 72,6 %** de líneas (mínimo exigido 30 %): `target/site/jacoco/index.html`.
+- **125 pruebas automáticas** (H2 + Cognito simulado; no prueban conectividad cloud).
+- **Cobertura JaCoCo 80,6 %** de líneas (mínimo exigido 80 %, verificado con `.\mvnw.cmd verify`): `target/site/jacoco/index.html`.
 - Notificaciones push: **historial persistido** (`notificacion_historial` + V4). `NotificationController.historial()` devuelve registros reales. Scheduler corregido (dedup por evento+tipo, ventanas no solapadas). FCM soporta credenciales via env var `FCM_CREDENTIALS_JSON` (base64 o JSON crudo) o archivo (`FCM_CREDENTIALS_PATH`). Sin credenciales, log warning + retorna false. Envío manual a roles o a todos.
 
 ### Estado real y verificación (20-11-2026)
@@ -43,7 +43,7 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 | Categoría | Estado |
 |---|---|
 | **Código** | API REST, seguridad JWT/RBAC con verificación del token en Cognito, logout, sync offline idempotente con validación de ubicación en el servidor, reportes, usuarios, cursos y sus eventos implementados. Ver `docs/ARQUITECTURA.md` y `docs/ALCANCE.md`. |
-| **Tests H2** | `.\mvnw.cmd verify` (02-12-2026) → **99 pruebas, 0 fallos**, BUILD SUCCESS; JaCoCo **72,8 %** de líneas. Usan H2 + Cognito simulado: **no** prueban conectividad cloud. |
+| **Tests H2** | `.\mvnw.cmd verify` (03-12-2026) → **125 pruebas, 0 fallos**, BUILD SUCCESS; JaCoCo **80,6 %** de líneas (umbral 0.80). Usan H2 + Cognito simulado: **no** prueban conectividad cloud. |
 | **Nube (verificada)** | ✅ Supabase (conexión OK, Flyway V1/V2/V3 aplicadas). ✅ EC2 (Spring Boot corriendo, Java 21, Ubuntu 26.04). ✅ Nginx + HTTPS (Certbot). ✅ Cognito (login real exitoso). ✅ Sync E2E (catálogo + asistencia + idempotencia). ✅ CORS (Vercel origin permitido). Lo agregado después del 20-11 (V4, eventos con ubicación, `GetUser`, logout) **no se ha verificado en la nube**. |
 | **Desplegado** | ✅ EC2 activo. Front en Vercel (`https://fullstack2-proyecto-kt.vercel.app`). API en `https://syncpass.duckdns.org`. **No hay API Gateway desplegado**; nginx actúa como proxy inverso. |
 | **E2E Android** | ✅ Login real probado (BENEFICIARIO y COORDINADOR). Sync E2E probado (catálogo + asistencia + idempotencia). |
