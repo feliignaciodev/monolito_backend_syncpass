@@ -15,7 +15,7 @@
 | Supabase | ✅ **VERIFICADO.** Conexión OK (Session Pooler, región us-east-2). Flyway: V1, V2, V3 aplicadas. Login real y sync E2E comprobados |
 | Cambios posteriores (al 02-12) | Ya fusionados en `main` de los 3 repos: historial de notificaciones (V4), escritura de cursos para COORDINADOR, eventos con lat/long/radio, validación de ubicación en el servidor, GPS real en la app, verificación del token con Cognito (`GetUser`) y logout. **Sin verificar en la nube** estos últimos (el despliegue en EC2 aún no se ha repetido) |
 
-Pruebas (corte 03-12-2026, ya en `main` de los tres repos): backend 125 / 80,6 % líneas (JaCoCo) — web 177 / 95,19 % líneas y 89,97 % ramas (Vitest) — móvil 197 / 80,6 % líneas (JaCoCo). Los tres exigen un mínimo de 80 %.
+Pruebas (corte 03-12-2026, ya en `main` de los tres repos): backend 131 / 81,1 % líneas (JaCoCo) — web 177 / 95,19 % líneas y 89,97 % ramas (Vitest) — móvil 199 / 80,7 % líneas (JaCoCo). Los tres exigen un mínimo de 80 %.
 
 ---
 

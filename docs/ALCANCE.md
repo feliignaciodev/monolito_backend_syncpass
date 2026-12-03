@@ -207,11 +207,19 @@
 - **Flujo principal:** para cada marca con `latitud` y `longitud`, `SyncService` calcula con
   `Geolocalizacion.distanciaMetros` (Haversine, radio terrestre 6 371 000 m) la distancia al recinto del
   evento y fija `estadoValidacion`: `VALIDO` si es ≤ `radioMetros` del evento y `FUERA_DE_RADIO` si es
-  mayor. Se guardan esa distancia y ese estado, que salen en `asistencias.csv`. Una marca
-  `FUERA_DE_RADIO` igual se acepta.
-- **Alternos:** sin coordenadas → `SIN_UBICACION` y distancia vacía; solo una de las dos → rechazado
-  "La latitud y la longitud deben enviarse juntas"; coordenadas fuera de rango → rechazado. El JSON debe
-  seguir trayendo un `estadoValidacion` válido, aunque el servidor lo reemplaza.
+  mayor. Se guardan esa distancia y ese estado, que salen en `asistencias.csv`. **El área del evento es
+  requisito para acreditar: una marca `FUERA_DE_RADIO` se rechaza** (`rechazados` con motivo). El docente
+  define dónde está el rango; el dispositivo del alumno solo aporta su coordenada.
+- **Doble lado (flujo QR):** cuando `requiereUbicacionAlumno=true`, además de que la marca (docente) esté
+  dentro del área, el backend exige que el **alumno haya reportado su ubicación** para el mismo evento y
+  participante (`POST /api/sync/ubicaciones`, `ReporteUbicacionAlumno`, migración V5) con **menos de 5
+  minutos** de antigüedad y dentro del `radioMetros`. Si no → rechazado ("El alumno no ha reportado su
+  ubicación…" / "La ubicación del alumno tiene más de 5 minutos" / "La ubicación del alumno está fuera
+  del área configurada del evento").
+- **Alternos:** sin coordenadas en la marca → `SIN_UBICACION` y distancia vacía (se acepta si el resto es
+  válido); solo una de las dos → rechazado "La latitud y la longitud deben enviarse juntas"; coordenadas
+  fuera de rango → rechazado. El JSON debe seguir trayendo un `estadoValidacion` válido, aunque el servidor
+  lo reemplaza.
 
 ### CU-14 — Cierre de sesión (RF-24)
 - **Actor:** cualquier usuario autenticado.
@@ -287,8 +295,8 @@ RNF-13 (verificación del token con Cognito) se implementa en `ValidadorTokenCog
 `VerificacionTokenService` y se prueba en `ValidacionTokenCognitoTest` y `VerificacionTokenServiceTest`
 (cliente de Cognito simulado).
 
-**Cobertura (03-12-2026):** 125 tests en 13 clases, 0 fallos; JaCoCo 80,6 % de líneas (1148/1425) y 64,2 % de
-ramas; `mvn verify` exige ≥ 80 % de líneas. Reporte en `target/site/jacoco/index.html` y
+**Cobertura (03-12-2026):** 131 tests en 14 clases, 0 fallos; JaCoCo 81,1 % de líneas (1186/1463) y
+64,2 % de ramas; `mvn verify` exige ≥ 80 % de líneas. Reporte en `target/site/jacoco/index.html` y
 `target/site/jacoco/jacoco.xml`.
 
 ---

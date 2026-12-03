@@ -1,5 +1,7 @@
 package com.backendapp.demo.api;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -11,6 +13,7 @@ import com.backendapp.demo.dto.AsistenciaLoteRequest;
 import com.backendapp.demo.dto.CatalogoResponse;
 import com.backendapp.demo.dto.EncuestaLoteRequest;
 import com.backendapp.demo.dto.ResultadoSyncResponse;
+import com.backendapp.demo.dto.ReporteUbicacionRequest;
 import com.backendapp.demo.service.CatalogoService;
 import com.backendapp.demo.service.SyncService;
 import com.backendapp.demo.service.UsuarioService;
@@ -47,5 +50,12 @@ public class SyncController {
 	@PostMapping("/encuestas")
 	public ResultadoSyncResponse encuestas(@Valid @RequestBody EncuestaLoteRequest request) {
 		return syncService.sincronizarEncuestas(request.encuestas());
+	}
+
+	/** El dispositivo del alumno reporta su ubicación actual para un evento (vigencia de 5 minutos). */
+	@PostMapping("/ubicaciones")
+	public ResponseEntity<Void> ubicaciones(@Valid @RequestBody ReporteUbicacionRequest request) {
+		syncService.registrarReporteUbicacion(request);
+		return ResponseEntity.status(HttpStatus.CREATED).build();
 	}
 }

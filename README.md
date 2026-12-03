@@ -17,7 +17,7 @@ Backend monolítico modular para SyncPass: la app Android que reemplaza las plan
 | API | REST bajo `/api`, **mismo contrato que la app Android** (repo `syncpass-movil`; 29 endpoints, ver `docs/ALCANCE.md` §3) |
 | Identidad | Amazon Cognito User Pool (usuarios, contraseñas y grupos = roles) |
 | Persistencia | PostgreSQL de Supabase mediante JDBC/JPA (Session Pooler, región us-east-2) |
-| Migraciones | Flyway (V1 usuarios/roles, V2 dominio, V3 dispositivos push, V4 historial de notificaciones); Hibernate `ddl-auto=validate` |
+| Migraciones | Flyway (V1 usuarios/roles, V2 dominio, V3 dispositivos push, V4 historial de notificaciones, V5 ubicación del alumno); Hibernate `ddl-auto=validate` |
 | Aplicación móvil | Kotlin + Compose en `syncpass-movil` (estructura core/ + feature/ con Hilt); solo cambia la URL base |
 | Frontend web | React + TypeScript + Vite en `fullstack2-proyecto-kt`, desplegado en Vercel |
 | Despliegue | EC2 (Ubuntu 26.04 según la verificación del 20-11-2026; los scripts de `deploy/server/` están escritos para Amazon Linux 2023) + nginx + HTTPS (Certbot); **sin API Gateway desplegado** (nginx hace de proxy inverso) |
@@ -34,8 +34,8 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 - Gestión de usuarios (Cognito + perfil local) solo para administrador, con compensación si falla la base.
 - Errores siempre `{"error": "mensaje"}` (400/401/403/404/409/502).
 - Datos semilla 100 % ficticios (3 proyectos, 6 eventos, 42 participantes) si la base no tiene proyectos.
-- **125 pruebas automáticas** (H2 + Cognito simulado; no prueban conectividad cloud).
-- **Cobertura JaCoCo 80,6 %** de líneas (mínimo exigido 80 %, verificado con `.\mvnw.cmd verify`): `target/site/jacoco/index.html`.
+- **131 pruebas automáticas** (H2 + Cognito simulado; no prueban conectividad cloud).
+- **Cobertura JaCoCo 81,1 %** de líneas (mínimo exigido 80 %, verificado con `.\mvnw.cmd verify`): `target/site/jacoco/index.html`.
 - Notificaciones push: **historial persistido** (`notificacion_historial` + V4). `NotificationController.historial()` devuelve registros reales. Scheduler corregido (dedup por evento+tipo, ventanas no solapadas). FCM soporta credenciales via env var `FCM_CREDENTIALS_JSON` (base64 o JSON crudo) o archivo (`FCM_CREDENTIALS_PATH`). Sin credenciales, log warning + retorna false. Envío manual a roles o a todos.
 
 ### Estado real y verificación (20-11-2026)
@@ -43,7 +43,7 @@ Cognito administra contraseñas e identidad. PostgreSQL guarda el perfil y los d
 | Categoría | Estado |
 |---|---|
 | **Código** | API REST, seguridad JWT/RBAC con verificación del token en Cognito, logout, sync offline idempotente con validación de ubicación en el servidor, reportes, usuarios, cursos y sus eventos implementados. Ver `docs/ARQUITECTURA.md` y `docs/ALCANCE.md`. |
-| **Tests H2** | `.\mvnw.cmd verify` (03-12-2026) → **125 pruebas, 0 fallos**, BUILD SUCCESS; JaCoCo **80,6 %** de líneas (umbral 0.80). Usan H2 + Cognito simulado: **no** prueban conectividad cloud. |
+| **Tests H2** | `.\mvnw.cmd verify` (03-12-2026) → **131 pruebas, 0 fallos**, BUILD SUCCESS; JaCoCo **81,1 %** de líneas (umbral 0.80). Usan H2 + Cognito simulado: **no** prueban conectividad cloud. |
 | **Nube (verificada)** | ✅ Supabase (conexión OK, Flyway V1/V2/V3 aplicadas). ✅ EC2 (Spring Boot corriendo, Java 21, Ubuntu 26.04). ✅ Nginx + HTTPS (Certbot). ✅ Cognito (login real exitoso). ✅ Sync E2E (catálogo + asistencia + idempotencia). ✅ CORS (Vercel origin permitido). Lo agregado después del 20-11 (V4, eventos con ubicación, `GetUser`, logout) **no se ha verificado en la nube**. |
 | **Desplegado** | ✅ EC2 activo. Front en Vercel (`https://fullstack2-proyecto-kt.vercel.app`). API en `https://syncpass.duckdns.org`. **No hay API Gateway desplegado**; nginx actúa como proxy inverso. |
 | **E2E Android** | ✅ Login real probado (BENEFICIARIO y COORDINADOR). Sync E2E probado (catálogo + asistencia + idempotencia). |
@@ -58,8 +58,8 @@ Leyenda: `[x] ✅` terminado o comprobado; `[ ] ⏳` pendiente; `🟡` código l
 
 - [x] ✅ **DB-01 — Crear Supabase de desarrollo.** Proyecto creado en Ohio (us-east-2).
 - [x] ✅ **DB-02 — Conectar Spring a Supabase.** Conexión JDBC verificada (Session Pooler, PostgreSQL 17.11).
-- [x] ✅ **DB-03 — Crear migraciones.** V1 (`rol`, `usuario`, 4 roles), V2 (`username` + dominio), V3 (dispositivos push), V4 (historial de notificaciones).
-- [x] ✅ **DB-04 — Aplicar V1, V2 y V3 en Supabase.** Flyway confirmó las 3 migraciones aplicadas. V4 se agregó después; su aplicación en Supabase no está verificada.
+- [x] ✅ **DB-03 - Crear migraciones.** V1 (`rol`, `usuario`, 4 roles), V2 (`username` + dominio), V3 (dispositivos push), V4 (historial de notificaciones), V5 (ubicación del alumno).
+- [x] ✅ **DB-04 - Aplicar V1, V2 y V3 en Supabase.** Flyway confirmó las 3 migraciones aplicadas. V4 y V5 se agregaron después; su aplicación en Supabase no está verificada (se verificará al redesplegar).
 - [x] ✅ **DB-05 — Validar el esquema remoto.** Hibernate valida las entidades y la aplicación arranca contra Supabase.
 - [x] ✅ **DB-06 — Proteger credenciales.** Contraseña solo en Parameter Store de AWS; `.env` en `.gitignore`.
 
@@ -157,7 +157,7 @@ Una vez instalado, el backend se ejecuta como servicio `systemd`; no necesitas a
 
 ## Precauciones importantes
 
-- **Migraciones:** Flyway gestiona V1 a V4. Una vez aplicada una version en un ambiente compartido, no editarla: agregar V5, V6, etc.
+- **Migraciones:** Flyway gestiona V1 a V5. Una vez aplicada una version en un ambiente compartido, no editarla: agregar V6, V7, etc.
 - **Entornos:** mantener Cognito y Supabase de desarrollo separados de producción.
 - **Contraseñas y claves:** no versionar `.env`, credenciales, tokens ni contraseñas. El App Client móvil no tiene client secret. Si una credencial real se expone, rotarla.
 - **Política de contraseñas del pool de desarrollo:** relajada (8 caracteres) solo para aceptar las cuentas demo del contrato. No usar en producción.

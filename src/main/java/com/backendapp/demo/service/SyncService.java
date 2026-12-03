@@ -8,8 +8,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.backendapp.demo.domain.Asistencia;
 import com.backendapp.demo.domain.Encuesta;
@@ -17,15 +19,18 @@ import com.backendapp.demo.domain.EstadoValidacion;
 import com.backendapp.demo.domain.Evento;
 import com.backendapp.demo.domain.Geolocalizacion;
 import com.backendapp.demo.domain.Participante;
+import com.backendapp.demo.domain.ReporteUbicacionAlumno;
 import com.backendapp.demo.domain.TipoParticipante;
 import com.backendapp.demo.dto.AsistenciaDto;
 import com.backendapp.demo.dto.EncuestaDto;
 import com.backendapp.demo.dto.RechazoDto;
 import com.backendapp.demo.dto.ResultadoSyncResponse;
+import com.backendapp.demo.dto.ReporteUbicacionRequest;
 import com.backendapp.demo.repository.AsistenciaRepository;
 import com.backendapp.demo.repository.EncuestaRepository;
 import com.backendapp.demo.repository.EventoRepository;
 import com.backendapp.demo.repository.ParticipanteRepository;
+import com.backendapp.demo.repository.ReporteUbicacionAlumnoRepository;
 
 /**
  * Subida por lotes, idempotente, de asistencias y encuestas capturadas offline.
@@ -35,6 +40,8 @@ import com.backendapp.demo.repository.ParticipanteRepository;
  *   <li>{@code uuid} ya recibido: {@code duplicados} (reintento seguro).</li>
  *   <li>Mismo evento + participante con otro {@code uuid}: {@code duplicados}; se conserva la marca mas temprana.</li>
  *   <li>Evento inexistente o campos invalidos: {@code rechazados} con motivo.</li>
+ *   <li>Ubicación: se recalcula contra el evento; {@code FUERA_DE_RADIO} se rechaza; en el flujo QR
+ *       ({@code requiereUbicacionAlumno}) se exige ubicación reciente (<5 min) y dentro del área del alumno.</li>
  *   <li>Participante desconocido (inscrito en sitio {@code W-...}): se crea con alias "Inscrito en sitio".</li>
  * </ul>
  * Cada registro se evalua por separado: un registro malo no invalida el resto del lote.
@@ -49,17 +56,33 @@ public class SyncService {
     private static final int MAX_LARGO_DISPOSITIVO = 100;
     private static final int MAX_LARGO_COMENTARIO = 500;
 
+    /** Ventana de validez de la coordenada reportada por el alumno. */
+    private static final long VENTANA_UBICACION_ALUMNO_MS = 5 * 60 * 1000L;
+
     private final AsistenciaRepository asistenciaRepository;
     private final EncuestaRepository encuestaRepository;
     private final EventoRepository eventoRepository;
     private final ParticipanteRepository participanteRepository;
+    private final ReporteUbicacionAlumnoRepository reporteUbicacionAlumnoRepository;
 
     public SyncService(AsistenciaRepository asistenciaRepository, EncuestaRepository encuestaRepository,
-            EventoRepository eventoRepository, ParticipanteRepository participanteRepository) {
+            EventoRepository eventoRepository, ParticipanteRepository participanteRepository,
+            ReporteUbicacionAlumnoRepository reporteUbicacionAlumnoRepository) {
         this.asistenciaRepository = asistenciaRepository;
         this.encuestaRepository = encuestaRepository;
         this.eventoRepository = eventoRepository;
         this.participanteRepository = participanteRepository;
+        this.reporteUbicacionAlumnoRepository = reporteUbicacionAlumnoRepository;
+    }
+
+    /** Guarda la coordenada actual del dispositivo del alumno para un evento. */
+    @Transactional
+    public void registrarReporteUbicacion(ReporteUbicacionRequest request) {
+        Evento evento = eventoRepository.findById(request.eventoId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Evento no existe"));
+        reporteUbicacionAlumnoRepository.save(new ReporteUbicacionAlumno(
+                evento, request.participanteId().trim(), request.latitud(), request.longitud(),
+                System.currentTimeMillis()));
     }
 
     // ------------------------------------------------------------------ asistencias
@@ -109,23 +132,15 @@ public class SyncService {
             TipoParticipante tipoInformado = parsearEnum(TipoParticipante.class, dto.tipoParticipante());
             EstadoValidacion estadoValidacion = parsearEnum(EstadoValidacion.class, dto.estadoValidacion());
 
-            // 4) Participante: si no existe (inscripcion en sitio) se crea
+            // 4) Participante (leer; todavia no se crea para no dejar datos huerfanos si se rechaza)
             Optional<Participante> existente = participanteRepository.findById(participanteId);
-            Participante participante;
-            if (existente.isPresent()) {
-                participante = existente.get();
-            } else {
-                if (tipoInformado == null) {
-                    resultado.rechazar(uuid, "El tipoParticipante es obligatorio para un participante nuevo");
-                    continue;
-                }
-                participante = participanteRepository.save(
-                        new Participante(participanteId, ALIAS_INSCRITO_EN_SITIO, tipoInformado));
+            if (existente.isEmpty() && tipoInformado == null) {
+                resultado.rechazar(uuid, "El tipoParticipante es obligatorio para un participante nuevo");
+                continue;
             }
-            TipoParticipante tipo = tipoInformado != null ? tipoInformado : participante.getTipo();
 
             // 5) Ubicacion: el servidor recalcula distancia y estado contra el recinto del evento;
-            //    sin coordenadas la marca queda SIN_UBICACION (lo informado por el telefono no se usa)
+            //    sin coordenadas la marca queda SIN_UBICACION (lo informado por el telefono no se usa).
             Double distancia = null;
             if (dto.latitud() != null && dto.longitud() != null) {
                 Evento ev = evento.get();
@@ -135,6 +150,31 @@ public class SyncService {
             } else {
                 estadoValidacion = EstadoValidacion.SIN_UBICACION;
             }
+            // El area configurada en el evento es requisito para acreditar: fuera del radio se rechaza
+            if (estadoValidacion == EstadoValidacion.FUERA_DE_RADIO) {
+                resultado.rechazar(uuid, "La asistencia está fuera del área configurada del evento "
+                        + "(distancia " + Math.round(distancia) + " m, radio "
+                        + evento.get().getRadioMetros() + " m)");
+                continue;
+            }
+            // En el flujo QR se exige además que el dispositivo del alumno esté dentro del área.
+            if (Boolean.TRUE.equals(dto.requiereUbicacionAlumno())) {
+                String motivoAlumno = validarUbicacionAlumno(evento.get(), participanteId, ahora);
+                if (motivoAlumno != null) {
+                    resultado.rechazar(uuid, motivoAlumno);
+                    continue;
+                }
+            }
+
+            // 6) Participante: si no existe (inscripcion en sitio) se crea
+            Participante participante;
+            if (existente.isPresent()) {
+                participante = existente.get();
+            } else {
+                participante = participanteRepository.save(
+                        new Participante(participanteId, ALIAS_INSCRITO_EN_SITIO, tipoInformado));
+            }
+            TipoParticipante tipo = tipoInformado != null ? tipoInformado : participante.getTipo();
 
             Asistencia nueva = new Asistencia(uuid, evento.get(), participante, tipo, dto.timestamp(),
                     dto.latitud(), dto.longitud(), distancia, estadoValidacion,
@@ -142,7 +182,7 @@ public class SyncService {
                     dto.registradoPor() != null ? dto.registradoPor() : usuarioAutenticadoId,
                     limpiar(dto.dispositivoId()), ahora);
 
-            // 6) Misma persona en el mismo evento con otro uuid: duplicado; se conserva la marca mas temprana
+            // 7) Misma persona en el mismo evento con otro uuid: duplicado; se conserva la marca mas temprana
             Optional<Asistencia> previa = asistenciaRepository
                     .findByEvento_IdAndParticipante_Id(evento.get().getId(), participanteId);
             if (previa.isPresent()) {
@@ -157,6 +197,24 @@ public class SyncService {
             resultado.aceptados.add(uuid);
         }
         return resultado.aRespuesta();
+    }
+
+    /** Devuelve el motivo de rechazo si el alumno no probó que su dispositivo está en el área. */
+    private String validarUbicacionAlumno(Evento evento, String participanteId, long ahora) {
+        ReporteUbicacionAlumno reporte = reporteUbicacionAlumnoRepository
+                .findTopByEvento_IdAndParticipanteIdOrderByReportadoEnDesc(evento.getId(), participanteId);
+        if (reporte == null) {
+            return "El alumno no ha reportado su ubicación para este evento";
+        }
+        if (reporte.getReportadoEn() < ahora - VENTANA_UBICACION_ALUMNO_MS) {
+            return "La ubicación del alumno tiene más de 5 minutos";
+        }
+        double distanciaAlumno = Geolocalizacion.distanciaMetros(
+                reporte.getLatitud(), reporte.getLongitud(), evento.getLatitud(), evento.getLongitud());
+        if (distanciaAlumno > evento.getRadioMetros()) {
+            return "La ubicación del alumno está fuera del área configurada del evento";
+        }
+        return null;
     }
 
     private String validarCamposAsistencia(AsistenciaDto dto, String participanteId) {

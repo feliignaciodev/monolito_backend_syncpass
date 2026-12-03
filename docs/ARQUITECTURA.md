@@ -146,7 +146,7 @@ flowchart TB
    activar/desactivar, lectura del perfil en el primer login).
 5. **Supabase** se alcanza por el Session pooler con `sslmode=require`
    (`spring.datasource.url=${DB_URL:...}`). Flyway aplica V1 (roles/usuarios), V2 (dominio), V3
-   (dispositivos push) y V4 (historial de notificaciones); Hibernate queda en `validate`.
+   (dispositivos push), V4 (historial de notificaciones) y V5 (ubicación del alumno); Hibernate queda en `validate`.
 6. **FCM** se muestra en trazo discontinuo porque su integración es parcial.
 7. **Clientes en producción:** la web y la app (build release) llaman a
    `https://fullstack2-proyecto-kt.vercel.app/api/*`; una función de Vercel del repo web (`api/proxy.ts`)
@@ -161,7 +161,7 @@ flowchart TB
 | Capacidad | Estado honesto |
 |---|---|
 | Código Spring Boot, contrato REST, reglas de seguridad | **Código** |
-| 125 tests, 0 fallos, JaCoCo ≥ 80 % exigido (80,6 % líneas) | **Tests H2** (Cognito simulado; sin AWS/Supabase reales) |
+| 131 tests, 0 fallos, JaCoCo ≥ 80 % exigido (81,1 % líneas) | **Tests H2** (Cognito simulado; sin AWS/Supabase reales) |
 | Scripts EC2 / nginx / HTTPS / Parameter Store / IAM | **Nube (verificada 20-11-2026)** |
 | Login móvil con cuenta real | **E2E Android** (registrado el 20-11-2026; no reproducido en esta revisión) |
 | Catálogo + sync desde la app | **E2E Android** (registrado el 20-11-2026 en el README y `PENDIENTES.md` §1.4; no reproducido) |
@@ -292,7 +292,7 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
 | Cursos (proyectos) | `CursoController`, `CursoService` | `api/`, `service/` |
 | Notificaciones (parcial) | `NotificationController`, `NotificationService`, `FcmClient`, `NotificationScheduler`, `NotificationEventListener` (nada publica su evento) | `api/`, `service/`, `scheduler/`, `event/` |
 | Errores uniformes | `GlobalExceptionHandler` → `{"error":"..."}` | `api/GlobalExceptionHandler.java` |
-| Esquema | Flyway `V1__create_roles_and_users.sql`, `V2__dominio_syncpass.sql`, `V3__add_push_notifications.sql` y `V4__notificacion_historial.sql` | `src/main/resources/db/migration/` |
+| Esquema | Flyway `V1__create_roles_and_users.sql`, `V2__dominio_syncpass.sql`, `V3__add_push_notifications.sql`, `V4__notificacion_historial.sql` y `V5__reporte_ubicacion_alumno.sql` | `src/main/resources/db/migration/` |
 | Datos de ejemplo | `DatosSemilla` (ficticios, solo si no hay proyectos) | `config/DatosSemilla.java` |
 
 ### 4.1 Flujo de autenticación (real)
@@ -347,8 +347,10 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
    lo especifica. **Ubicación:** con latitud y longitud, el servidor calcula la distancia al recinto
    del evento (`Geolocalizacion.distanciaMetros`, Haversine) y fija `estadoValidacion`: `VALIDO` si es
    ≤ `radioMetros`, `FUERA_DE_RADIO` si es mayor; sin coordenadas queda `SIN_UBICACION` y sin distancia.
-   La distancia y el estado enviados por el teléfono solo se validan (distancia ≥ 0 y finita, enum
-   válido) y luego se reemplazan.
+   **`FUERA_DE_RADIO` se rechaza** (`rechazados`); `SIN_UBICACION` se acepta. En el flujo QR
+   (`requiereUbicacionAlumno=true`) también se exige un `ReporteUbicacionAlumno` del alumno (< 5 min,
+   dentro del área) vía `POST /api/sync/ubicaciones`. La distancia y el estado enviados por el teléfono
+   solo se validan (distancia ≥ 0 y finita, enum válido) y luego se reemplazan.
 6. La respuesta `ResultadoSyncResponse` devuelve `aceptados`, `duplicados`, `rechazados` y `serverTime`.
    La app marca como sincronizados tanto `aceptados` como `duplicados`, evitando reenvíos infinitos.
 
@@ -365,7 +367,9 @@ Administrador); Docente, Voluntario y Administrador entran al inicio docente.
 - **El servidor decide la validez de la ubicación:** de la marca solo se usan las coordenadas; la
   distancia y el estado se recalculan contra el recinto guardado en el evento, así el cliente no puede
   declarar `VALIDO` una marca cuyas coordenadas quedan fuera del radio (las coordenadas siguen siendo
-  las que informa el teléfono).
+  las que informa el teléfono). **Una marca fuera del área se rechaza.** En el flujo QR la validación es
+  de doble lado: el docente escanea y el servidor exige además que el dispositivo del alumno haya
+  reportado su ubicación (< 5 min) dentro del mismo área.
 - **Cada token se confirma con Cognito:** la validación local de firma y expiración no detecta un
   token revocado ni un usuario desactivado; `GetUser` sí. Para no llamar a Cognito en cada petición, el
   resultado positivo se guarda en caché (60 s por defecto), lo que deja una ventana de hasta ese tiempo

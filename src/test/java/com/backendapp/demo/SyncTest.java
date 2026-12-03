@@ -100,27 +100,30 @@ class SyncTest extends PruebaBase {
 	}
 
 	@Test
-	void elServidorRecalculaDistanciaYEstadoConLasCoordenadas() throws Exception {
+	void elServidorRecalculaDistanciaYRechazaLasMarcasFueraDelAreaDelEvento() throws Exception {
 		// Las coordenadas del helper quedan a ~20 m del recinto del evento 1 y a ~4,4 km del evento 4
-		// (radio 300 m); el estado y la distancia que informa el telefono se ignoran
+		// (radio 300 m); el estado y la distancia que informa el telefono se ignoran.
+		// La marca lejana se rechaza: el area del evento es requisito para acreditar asistencia.
 		subirAsistencias(lote(
 				asistencia("a-geo-dentro", 1, "P-0020", 1_760_539_000_000L, "FUERA_DE_RADIO"),
 				asistencia("a-geo-fuera", 4, "P-0021", 1_760_539_000_000L, "VALIDO"),
 				asistencia("a-geo-sin", 1, "P-0022", 1_760_539_000_000L, "VALIDO")
 						.replace("\"latitud\":-33.5226,\"longitud\":-70.5984,", "")))
-				.andExpect(jsonPath("$.aceptados", contains("a-geo-dentro", "a-geo-fuera", "a-geo-sin")));
+				.andExpect(jsonPath("$.aceptados", contains("a-geo-dentro", "a-geo-sin")))
+				.andExpect(jsonPath("$.rechazados", hasSize(1)))
+				.andExpect(jsonPath("$.rechazados[0].uuid").value("a-geo-fuera"))
+				.andExpect(jsonPath("$.rechazados[0].motivo")
+						.value(org.hamcrest.Matchers.containsString("fuera del área configurada del evento")));
 
 		String csv = mockMvc.perform(get("/api/reportes/asistencias.csv").with(token("sub-coord", "COORDINADOR")))
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
 		String[] dentro = filaCsv(csv, "a-geo-dentro");
-		String[] fuera = filaCsv(csv, "a-geo-fuera");
 		String[] sin = filaCsv(csv, "a-geo-sin");
 
 		assertThat(dentro[10]).isEqualTo("VALIDO");
 		assertThat(Double.parseDouble(dentro[9])).isBetween(15d, 30d);
-		assertThat(fuera[10]).isEqualTo("FUERA_DE_RADIO");
-		assertThat(Double.parseDouble(fuera[9])).isBetween(4000d, 5000d);
+		assertThat(csv).doesNotContain("a-geo-fuera");
 		assertThat(sin[10]).isEqualTo("SIN_UBICACION");
 		assertThat(sin[7]).isEmpty();
 		assertThat(sin[9]).isEmpty();
@@ -136,7 +139,7 @@ class SyncTest extends PruebaBase {
 
 	@Test
 	void inscritoEnSitioCreaElParticipante() throws Exception {
-		subirAsistencias(lote(asistencia("a-sitio", 2, "W-3f9a1c02", 1_760_539_000_000L, "VALIDO")))
+		subirAsistencias(lote(asistencia("a-sitio", 1, "W-3f9a1c02", 1_760_539_000_000L, "VALIDO")))
 				.andExpect(jsonPath("$.aceptados", contains("a-sitio")));
 
 		mockMvc.perform(get("/api/sync/catalogo").with(token("sub-cat", VOLUNTARIO)))

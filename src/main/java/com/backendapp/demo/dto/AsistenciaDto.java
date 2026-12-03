@@ -15,5 +15,7 @@ public record AsistenciaDto(String uuid,
         String estadoValidacion,
         Boolean inscritoEnSitio,
         Long registradoPor,
-        String dispositivoId) {
+        String dispositivoId,
+        /** true cuando la marca la hace el docente escaneando el QR: exige ubicación válida del alumno. */
+        Boolean requiereUbicacionAlumno) {
 }
