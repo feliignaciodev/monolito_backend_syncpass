@@ -13,7 +13,7 @@
 | Web en Vercel | ✅ https://fullstack2-proyecto-kt.vercel.app — publica `main` automáticamente. `vercel.json` reenvía `/api/*` a la función `api/proxy.ts`, que llama a `https://syncpass.duckdns.org/api/*` |
 | EC2 | ✅ **VERIFICADO.** Spring Boot corriendo (Java 21, Ubuntu 26.04). Health check OK. Nginx + HTTPS (Certbot) funcionando. API responde en `https://syncpass.duckdns.org/api/*` |
 | Supabase | ✅ **VERIFICADO.** Conexión OK (Session Pooler, región us-east-2). Flyway: V1, V2, V3 aplicadas. Login real y sync E2E comprobados |
-| Cambios posteriores (al 02-12) | En `main` del backend: historial de notificaciones (V4) y escritura de cursos para COORDINADOR. En las ramas `3-geolocalizacion` (backend), `2-geolocalizacion` (web) y `1-geolocalizacion` (móvil): eventos de curso con ubicación, validación de ubicación en el servidor, GPS en la app, verificación del token con Cognito (`GetUser`) y logout. **Sin verificar** en la nube |
+| Cambios posteriores (al 02-12) | Ya fusionados en `main` de los 3 repos: historial de notificaciones (V4), escritura de cursos para COORDINADOR, eventos con lat/long/radio, validación de ubicación en el servidor, GPS real en la app, verificación del token con Cognito (`GetUser`) y logout. **Sin verificar en la nube** estos últimos (el despliegue en EC2 aún no se ha repetido) |
 
 Pruebas (corte 03-12-2026, ya en `main` de los tres repos): backend 125 / 80,6 % líneas (JaCoCo) — web 177 / 95,19 % líneas y 89,97 % ramas (Vitest) — móvil 197 / 80,6 % líneas (JaCoCo). Los tres exigen un mínimo de 80 %.
 
